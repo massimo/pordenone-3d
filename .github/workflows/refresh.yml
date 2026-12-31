@@ -1,0 +1,32 @@
+name: Refresh events and timetable
+on:
+  schedule:
+    - cron: '20 3 * * *'   # every day, before breakfast in Pordenone
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Events
+        run: node scripts/update-events.mjs
+      - name: Bus timetable (Mondays, or when run by hand)
+        if: always()
+        run: |
+          if [ "$(date +%u)" = 1 ] || [ "${{ github.event_name }}" = workflow_dispatch ]; then
+            pip install -q shapely
+            curl -fsS -H 'X-BusOne-Client: city-map-app' -H 'X-BusOne-Use: personal' https://proxy.busone.app/TPLFVG/gtfs.zip -o /tmp/gtfs.zip
+            mkdir /tmp/gtfs && unzip -q /tmp/gtfs.zip -d /tmp/gtfs
+            python3 data-pipeline/build_gtfs.py /tmp/gtfs public/data
+          fi
+      - name: Save changes
+        if: always()
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add public/data scripts/events-cache.json
+          git diff --cached --quiet || (git commit -m 'Refresh events and timetable' && git push)

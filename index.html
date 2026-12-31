@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Pordenone 3D</title>
+<meta name="description" content="Mappa 3D di Pordenone e dei comuni vicini: eventi, autobus in tempo reale e luoghi.">
+<meta name="theme-color" content="#0f5c63">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<script type="module" src="/src/main.js"></script>
+</head>
+<body>
+<div id="map" aria-label="Mappa 3D"></div>
+<div id="splash"><div><svg viewBox="0 0 64 64" width="72" aria-hidden="true"><use href="/icon.svg#m"/></svg><b>Pordenone 3D</b><i></i></div></div>
+<header id="top">
+  <form id="search" role="search"><span data-i="search"></span><input id="q" type="search" autocomplete="off" enterkeyhint="search"><button type="button" id="lang"></button></form>
+  <div id="results" hidden></div>
+  <nav id="chips"></nav>
+</header>
+<div id="fabs">
+  <button id="f-theme"></button><button id="f-tilt"></button><button id="f-loc"></button><button id="f-add"></button>
+</div>
+<section id="sheet" data-s="peek">
+  <button id="grab" aria-label="Apri o chiudi il pannello"><i></i></button>
+  <div id="tabs" role="tablist"></div>
+  <div id="body"></div>
+</section>
+<div id="toast" role="status"></div>
+</body>
+</html>
