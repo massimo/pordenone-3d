@@ -31,6 +31,10 @@ These points are stored in the visitor's browser only.
 
 Saved events live in the visitor's browser. `api/ics.js` serves a calendar file with the chosen reminder (`/api/ics?id=miro&day=2027-02-06&r=eve`). Events whose dates are still approximate have no calendar file.
 
+## Address search
+
+`public/data/addresses.json` holds streets, house numbers and localities from OpenStreetMap for the 20 comuni, within the area the map covers (© OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/)). The search runs in the browser (`src/address.js`). The GitHub Action refreshes the file on the first day of each month with `scripts/update-addresses.mjs`, through the Overpass API.
+
 ## Rebuild the map
 
     pip install pyarrow shapely tippecanoe

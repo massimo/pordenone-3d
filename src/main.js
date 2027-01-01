@@ -11,6 +11,7 @@ import { Transit } from './transit.js'
 import { VENUES } from '../lib/venues.js'
 import { parsePoints, validCoord } from './points.js'
 import { googleUrl } from '../lib/ics.js'
+import { Addresses } from './address.js'
 
 ml.setWorkerUrl(workerUrl)
 ml.addProtocol('pmtiles', new Protocol().tile)
@@ -38,6 +39,9 @@ const ready = {
   events: json('/data/events.json').then(d => { events = d.events.map(e => ({ ...e, v: VENUES[e.venue] || (e.venueName ? [e.venueName, e.lon, e.lat] : null) })); S.eventsAt = d.updated }),
   bus: Promise.all(['stops', 'timetable', 'shapes'].map(f => json(`/data/${f}.json`))).then(a => { tr = new Transit(...a) }),
 }
+let addr = null, addrWait
+/** The address list is only fetched when someone searches. */
+const loadAddr = () => addrWait ||= json('/data/addresses.json').then(d => { addr = new Addresses(d); if (!$('#results').hidden) search() }).catch(() => { addrWait = null })
 const fc = features => ({ type: 'FeatureCollection', features })
 const pt = (lon, lat, properties) => ({ type: 'Feature', properties, geometry: { type: 'Point', coordinates: [lon, lat] } })
 const setSrc = (id, d) => map.getSource(id)?.setData(d)
@@ -235,6 +239,10 @@ const V = {
     const p = P[i]
     return headX(esc(p.n), esc([p.addr, p.town].filter(Boolean).join(', '))) + `<p><span class="tag" >${icon(CATS[p.k][0])}${t(p.k)}</span></p><div class="acts">${dirBtn(p.lon, p.lat)}${p.tel ? `<a class="btn" href="tel:${esc(p.tel)}">${icon('phone')}${t('call')}</a>` : ''}${safeUrl(p.web) ? `<a class="btn" target="_blank" rel="noopener" href="${esc(p.web)}">${icon('external-link')}${t('site')}</a>` : ''}</div>`
   },
+  addr(a) {
+    const near = tr ? tr.stops.filter(s => s.inside && s.routes.length).map(s => [dist(s.lon, s.lat, a.lon, a.lat), s]).sort((x, y) => x[0] - y[0]).filter(x => x[0] < 1500).slice(0, 3) : []
+    return headX(esc(addrName(a)), esc(a.town)) + (a.missing ? `<p class="note">${esc(t('noNumber').replace('#', a.missing))}</p>` : '') + `<div class="acts">${dirBtn(a.lon, a.lat)}<button class="btn" data-keep>${icon('bookmark')}${t('save1')}</button></div>${near.length ? `<h2>${t('stopsNear')}</h2>${near.map(([d, s]) => stopRow(s, `${Math.round(d / 10) * 10} m`)).join('')}` : ''}<p class="soft small">${t('source')}: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></p>`
+  },
   my(i) { const m = S.mine[i]; return headX(esc(m.name), `${m.lat.toFixed(5)}, ${m.lon.toFixed(5)}`) + `<div class="acts">${dirBtn(m.lon, m.lat)}<button class="btn" data-share="${i}">${icon('share-2')}${t('share')}</button><button class="btn" data-del="${i}">${icon('trash-2')}${t('del')}</button></div>` },
 }
 function mineTab() {
@@ -273,6 +281,8 @@ const openEv = id => { const e = evById(id); if (!e) return; toggle('events', tr
 const openStop = i => open({ stop: i }, [tr.stops[i].lon, tr.stops[i].lat])
 const openBus = id => { const b = B.list.find(x => x.id === id); open({ bus: id }, b && [b.p?.lon ?? b.lon, b.p?.lat ?? b.lat], 16) }
 const openPoi = i => { toggle(P[i].k, true); open({ poi: i }, [P[i].lon, P[i].lat]) }
+const addrName = a => a.num ? `${a.n} ${a.num}` : a.n
+const openAddr = a => open({ addr: a }, [a.lon, a.lat], a.num ? 17.4 : a.place ? 14.8 : 16.2)
 const openMy = i => open({ my: i }, [S.mine[i].lon, S.mine[i].lat])
 
 $('#sheet').addEventListener('click', e => {
@@ -292,6 +302,7 @@ $('#sheet').addEventListener('click', e => {
   else if (d.line) { open({ line: d.line }); const c = S.lineShapes.flatMap(i => tr.shape(i).c); if (c.length) map.fitBounds(c.reduce((q, p) => q.extend(p), new ml.LngLatBounds(c[0], c[0])), { padding: wide() ? { left: 430, top: 80, right: 80, bottom: 40 } : { top: 130, bottom: sheetH() + 20, left: 30, right: 60 }, pitch: 30, maxZoom: 15 }) }
   else if (d.trip) { const x = B.list.find(q => q.trip?.i === +d.trip); if (x) openBus(x.id); else { const x = tr.trips[+d.trip]; $(`#body`); open({ line: x.route.no }) } }
   else if (d.follow) { S.follow = S.follow === d.follow ? null : d.follow; render(true); drawBuses() }
+  else if ('keep' in d) { const a = S.view.addr, i = addPoint({ lat: a.lat.toFixed(5), lon: a.lon.toFixed(5), name: `${addrName(a)}, ${a.town}` }); if (i >= 0) { openMy(i); toast(t('added')) } }
   else if (d.my) openMy(+d.my); else if ('close' in d) close()
   else if ('centre' in d) { const c = map.getCenter(); S.form = { lat: c.lat.toFixed(5), lon: c.lng.toFixed(5), name: $('#a-name').value }; render(true) }
   else if (d.del) { S.mine.splice(+d.del, 1); saveMine(); close() }
@@ -354,11 +365,12 @@ function search() {
     events.filter(e => e.end >= rome().date).forEach(e => push(e.title, { s: when(e), i: EV[e.cat], c: CATS.events[1], go: () => openEv(e.id) }))
     P.forEach(p => push(p.n, { w: .2, s: [t(p.k), p.town].join(' · '), i: CATS[p.k][0], c: CATS[p.k][1], go: () => openPoi(p.i) }))
     tr?.stops.filter(s => s.inside && s.routes.length).forEach(s => push(s.name, { w: .3, s: t('bus'), i: 'bus', c: CATS.bus[1], go: () => openStop(s.i) }))
+    const c = map.getCenter(); addr?.find($('#q').value, [c.lng, c.lat]).forEach(x => a.push({ k: x.k, n: addrName(x), s: x.missing ? `${x.town} · ${t('noNumberS').replace('#', x.missing)}` : x.town, i: 'map-pin', c: '#0f7a80', go: () => openAddr(x) }))
     found = a.sort((x, y) => x.k - y.k).slice(0, 25)
   }
-  r.hidden = false; r.innerHTML = found.map((f, i) => `<button class="row" data-f="${i}"><span class="dot" style="--c:${f.c}">${icon(f.i)}</span><span><b>${esc(f.n)}</b><small>${esc(f.s)}</small></span></button>`).join('') || `<p class="soft" style="padding:4px 12px">${t('nothing')}</p>`
+  r.hidden = false; r.innerHTML = found.map((f, i) => `<button class="row" data-f="${i}"><span class="dot" style="--c:${f.c}">${icon(f.i)}</span><span><b>${esc(f.n)}</b><small>${esc(f.s)}</small></span></button>`).join('') || `<p class="soft" style="padding:4px 12px">${addr ? t('nothing') : '…'}</p>`
 }
-$('#q').addEventListener('input', search); $('#q').addEventListener('focus', search)
+$('#q').addEventListener('input', () => { loadAddr(); search() }); $('#q').addEventListener('focus', () => { loadAddr(); search() })
 $('#search').addEventListener('submit', e => { e.preventDefault(); $('#results [data-f]')?.click() })
 $('#results').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (!b) return; $('#results').hidden = true; $('#q').value = ''; $('#q').blur(); found[+b.dataset.f].go() })
 addEventListener('pointerdown', e => { if (!e.target.closest('#top')) { $('#results').hidden = true; $('#q').blur() } })
