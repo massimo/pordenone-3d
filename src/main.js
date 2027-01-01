@@ -12,18 +12,20 @@ import { VENUES } from '../lib/venues.js'
 import { parsePoints, validCoord } from './points.js'
 import { googleUrl } from '../lib/ics.js'
 import { Addresses } from './address.js'
+import { cityLayer, loadCity } from './city.js'
 
 ml.setWorkerUrl(workerUrl)
 ml.addProtocol('pmtiles', new Protocol().tile)
 const wide = () => innerWidth >= 760
 const store = (k, d) => { try { return JSON.parse(localStorage[k]) } catch { return d } }
-const S = { dark: store('dark', matchMedia('(prefers-color-scheme:dark)').matches), on: new Set(store('on', ['events', 'bus', 'culture'])), tab: 'events', range: 'month', kind: '', view: null, follow: null, line: null, mine: store('mine', []), saved: store('saved', []), from: null, to: null, pick: null, cal: null, ph: null, phDays: null }
+const LIGHT = ['day', 'dusk', 'night'], light0 = LIGHT.includes(localStorage.light) ? localStorage.light : store('dark', matchMedia('(prefers-color-scheme:dark)').matches) ? 'night' : 'day'
+const S = { light: light0, dark: light0 !== 'day', on: new Set(store('on', ['events', 'bus', 'culture'])), tab: 'events', range: 'month', kind: '', view: null, follow: null, line: null, mine: store('mine', []), saved: store('saved', []), from: null, to: null, pick: null, cal: null, ph: null, phDays: null }
 const applyTheme = () => { document.documentElement.dataset.theme = S.dark ? 'dark' : 'light' }
 applyTheme(); setLang(lang)
 const HOME = { center: [12.6606, 45.9556], zoom: 15.6, pitch: 60, bearing: -22 }
 const CENTRE = HOME.center
 
-const map = new ml.Map({ container: 'map', style: makeStyle(S.dark), ...HOME, hash: 'm', minZoom: 9.5, maxZoom: 19, maxPitch: 75, maxBounds: [[12.2, 45.68], [13.17, 46.32]], attributionControl: false, canvasContextAttributes: { antialias: devicePixelRatio < 2 }, pixelRatio: Math.min(devicePixelRatio, 2), localIdeographFontFamily: false })
+const map = new ml.Map({ container: 'map', style: makeStyle(S.light), ...HOME, hash: 'm', minZoom: 9.5, maxZoom: 19, maxPitch: 75, maxBounds: [[12.2, 45.68], [13.17, 46.32]], attributionControl: false, canvasContextAttributes: { antialias: devicePixelRatio < 2 }, pixelRatio: Math.min(devicePixelRatio, 2), localIdeographFontFamily: false })
 const geo = new ml.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }); map.addControl(geo, 'top-left'); geo._container && (geo._container.style.display = 'none')
 geo.on('error', () => toast(t('noLoc')))
 map.addControl(new ml.AttributionControl({ compact: true }), wide() ? 'bottom-right' : 'bottom-left')
@@ -59,10 +61,32 @@ const fc = features => ({ type: 'FeatureCollection', features })
 const pt = (lon, lat, properties) => ({ type: 'Feature', properties, geometry: { type: 'Point', coordinates: [lon, lat] } })
 const setSrc = (id, d) => map.getSource(id)?.setData(d)
 
+// ---------------------------------------------------------------- detailed centre
+// Loaded when the view first comes near it. On a phone that can't keep up while moving, trees go first, then the whole layer.
+const city = { data: null, wait: null, level: +(sessionStorage.city ?? 2), trees: true, get mode() { return S.light } }, hq = new URLSearchParams(location.search).has('hq')
+function addCity() {
+  if (!city.data || !map.getLayer('building-c')) return
+  const on = city.level > 0; city.trees = city.level > 1
+  if (on && !map.getLayer('city')) map.addLayer(cityLayer(city.data, city), 'l-road'); if (!on && map.getLayer('city')) map.removeLayer('city')
+  vis('building-c', !on); vis('tree-c', !city.trees); map.triggerRepaint()
+}
+function wantCity() {
+  const c = map.getCenter(); if (city.wait || city.level < 1 || map.getZoom() < 13 || dist(c.lng, c.lat, 12.6601, 45.9564) > 3500) return
+  city.wait = loadCity('/data/city.bin').then(d => { city.data = d; addCity() }).catch(e => console.warn('city', e.message))
+}
+let slow = [], lastF = 0
+map.on('render', () => {
+  const n = performance.now(), d = n - lastF; lastF = n; if (hq || !map.isMoving() || !map.getLayer('city') || d > 400) return
+  slow.push(d); if (slow.length < 50) return
+  const m = slow.sort((a, b) => a - b)[25]; slow = []; if (m > 48 && city.level > 0) { city.level--; sessionStorage.city = city.level; addCity() }
+})
+map.on('moveend', wantCity); map.on('load', wantCity)
+
 // ---------------------------------------------------------------- overlays
 async function overlays() {
   for (const [id, im] of await images) if (!map.hasImage(id)) map.addImage(id, im, { pixelRatio: 2 })
-  const c = S.dark ? { ink: '#e4f0ec', halo: '#10211f' } : { ink: '#26413d', halo: '#ffffff' }
+  addCity()
+  const c = S.dark ? { ink: '#f2f4ee', halo: S.light === 'dusk' ? '#2e2b3c' : '#10211f' } : { ink: '#26413d', halo: '#ffffff' }
   const src = id => map.getSource(id) || map.addSource(id, { type: 'geojson', data: fc([]) })
   ;['line', 'stops', 'pois', 'events', 'mine', 'busbox', 'bus', 'sel', 'farm'].forEach(src)
   const add = l => map.getLayer(l.id) || map.addLayer(l)
@@ -395,7 +419,7 @@ addEventListener('resize', () => sheet(sheetS))
 function chrome() {
   $('#q').placeholder = t('search'); $('#q').setAttribute('aria-label', t('search')); $('[data-i=search]').innerHTML = icon('search'); $('#lang').textContent = lang === 'it' ? 'EN' : 'IT'; $('#lang').setAttribute('aria-label', lang === 'it' ? 'English' : 'Italiano')
   $('#chips').innerHTML = Object.entries(CATS).filter(([k]) => k !== 'mine').map(([k, [n, c]]) => `<button class="chip" style="--c:${c}" data-chip="${k}" aria-pressed="${S.on.has(k)}">${icon(n)}${t(k)}</button>`).join('')
-  for (const [id, n, l] of [['f-theme', S.dark ? 'sun' : 'moon', 'theme'], ['f-tilt', 'box', 'tilt'], ['f-loc', 'locate-fixed', 'locate'], ['f-add', 'plus', 'add']]) { $('#' + id).innerHTML = icon(n); $('#' + id).setAttribute('aria-label', t(l)); $('#' + id).title = t(l) }
+  for (const [id, n, l] of [['f-theme', { day: 'sunset', dusk: 'moon', night: 'sun' }[S.light], 'theme'], ['f-tilt', 'box', 'tilt'], ['f-loc', 'locate-fixed', 'locate'], ['f-add', 'plus', 'add']]) { $('#' + id).innerHTML = icon(n); $('#' + id).setAttribute('aria-label', t(l)); $('#' + id).title = t(l) }
 }
 function toggle(k, on = !S.on.has(k)) { on ? S.on.add(k) : S.on.delete(k); localStorage.on = JSON.stringify([...S.on]); $(`[data-chip=${k}]`)?.setAttribute('aria-pressed', on); drawPois(); drawEvents(); drawStops(); drawBuses() }
 $('#chips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const k = b.dataset.chip; toggle(k); if (S.on.has(k) && (k === 'events' || k === 'bus')) { S.tab = k; close() } })
@@ -403,7 +427,7 @@ $('#lang').onclick = () => { setLang(lang === 'it' ? 'en' : 'it'); chrome(); ren
 $('#f-add').onclick = () => newAt(map.getCenter())
 $('#f-loc').onclick = () => geo.trigger()
 $('#f-tilt').onclick = () => map.easeTo(map.getPitch() > 20 ? { pitch: 0, bearing: 0, duration: 800 } : { pitch: 60, bearing: -22, duration: 800 })
-$('#f-theme').onclick = () => { S.dark = !S.dark; localStorage.dark = S.dark; applyTheme(); chrome(); map.setStyle(makeStyle(S.dark), { diff: false }); map.once('style.load', overlays) }
+$('#f-theme').onclick = () => { S.light = LIGHT[(LIGHT.indexOf(S.light) + 1) % 3]; S.dark = S.light !== 'day'; localStorage.light = S.light; applyTheme(); chrome(); toast(t(S.light)); map.setStyle(makeStyle(S.light), { diff: false }); map.once('style.load', overlays) }
 const toast = m => { const e = $('#toast'); e.textContent = m; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2600) }
 
 let found = []

@@ -21,6 +21,12 @@ def put(layer, props, geom, minz=None):
 HF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "measured_heights.json")
 MEASURED = json.load(open(HF)) if os.path.exists(HF) else {}
 
+# The detailed centre from build_city.py, when it has been run: these buildings and trees get c=1, so the app can swap them for the mesh
+CF = f"{WORK}/city.json"; CITY = json.load(open(CF)) if os.path.exists(CF) else None
+CIDS = set(CITY["ids"]) if CITY else set(); CB = CITY["box"] if CITY else (0,0,0,0)
+if CITY:
+    for g in CITY["shadow"]: put("shadow",{},{"type":"Polygon","coordinates":g},13)
+
 # --- buildings -------------------------------------------------------------
 TYPE_H = {"hut":3,"shed":3,"garage":3,"garages":3,"roof":4,"greenhouse":4,"farm_auxiliary":5,"industrial":8,"warehouse":8,"house":7,"detached":7,"apartments":13,"church":14,"chapel":7,"school":9}
 CHURCH = re.compile(r"\b(chiesa|duomo|santuario|parrocchia)", re.I)
@@ -37,7 +43,7 @@ for r in rd("building"):
     kind = "civic" if p.get("subtype") in ("civic","education","religious","entertainment","medical") or (n and re.search(r"chiesa|duomo|campanile|municipio|teatro|museo|palazzo|biblioteca|castello|convento",n,re.I)) \
         else "work" if p.get("subtype") in ("industrial","commercial","agricultural") or (area>1800 and h<13) else "home"
     base = p.get("min_height") or 0
-    put("building", {"h":round(h,1),"b":round(base,1) or None,"k":kind,"n":n,"e":est or None}, r["geometry"], 13 if area>90 or h>9 else 14)
+    put("building", {"h":round(h,1),"b":round(base,1) or None,"k":kind,"n":n,"e":est or None,"c":1 if p["id"] in CIDS else None}, r["geometry"], 13 if area>90 or h>9 else 14)
 
 # --- ground ----------------------------------------------------------------
 LU = {"park":"park","garden":"garden","dog_park":"park","recreation_ground":"park","playground":"play","pitch":"pitch","track":"pitch","golf":"park","golf_course":"park","stadium":"pitch",
@@ -62,9 +68,9 @@ def ring(x,y,r,n=7,ph=0):
     a=[[round(x+r/MLON*math.cos(ph+i*2*math.pi/n),7),round(y+r/MLAT*math.sin(ph+i*2*math.pi/n),7)] for i in range(n)]; return [a+[a[0]]]
 for x,y in trees:
     if not(W<x<E and S<y<N): continue
-    s=((x*1e6)%7+(y*1e6)%5)/12; h=6+5*s
-    put("tree",{"b":1.8,"h":round(h*.62,1)},{"type":"Polygon","coordinates":ring(x,y,2.1+s)},14)
-    put("tree",{"b":round(h*.62,1),"h":round(h,1)},{"type":"Polygon","coordinates":ring(x,y,1.2+.6*s,7,.4)},14)
+    s=((x*1e6)%7+(y*1e6)%5)/12; h=6+5*s; c=1 if CB[0]<x<CB[2] and CB[1]<y<CB[3] else None
+    put("tree",{"b":1.8,"h":round(h*.62,1),"c":c},{"type":"Polygon","coordinates":ring(x,y,2.1+s)},14)
+    put("tree",{"b":round(h*.62,1),"h":round(h,1),"c":c},{"type":"Polygon","coordinates":ring(x,y,1.2+.6*s,7,.4)},14)
 for r in rd("water"):
     p=r["properties"]; g=r["geometry"]; c=p.get("class")
     if c=="swimming_pool" and "Polygon" in g["type"]: put("water",{"k":"pool"},g,14)

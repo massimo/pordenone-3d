@@ -43,6 +43,16 @@ Saved events live in the visitor's browser. `api/ics.js` serves a calendar file 
 
 `data-pipeline/wiki-places.json` says which article belongs to which place, checked by hand. `scripts/update-wikipedia.mjs` runs weekly and writes summaries (CC BY-SA 4.0) and photos (each with its own licence and author) to `public/data/wiki.json`.
 
+## Detailed centre
+
+`public/data/city.bin` holds central Pordenone as a 3D mesh: pitched roofs, wall colours, trees and four landmarks (Duomo, its bell tower, the town hall loggia, San Giorgio). `src/city.js` draws it with day, dusk or night light.
+
+- Outlines and most heights are open map data. Roof shapes and colours are estimates, because the data hardly has any.
+- Landmarks (`data-pipeline/landmarks.py`) use real outlines and published descriptions. Only the Duomo bell tower's height (79.47 m) is a documented figure; most other measures, such as San Giorgio's 52 m, are estimates.
+- If the map is slow while moving, the app first drops the detailed trees, then the whole layer, for that session. Add `?hq` to the address to switch this off.
+
+Rebuild it before the tiles, which need its shadows: `python3 data-pipeline/build_city.py <overture dir> <work dir> public/data`.
+
 ## Rebuild the map
 
     pip install pyarrow shapely tippecanoe
