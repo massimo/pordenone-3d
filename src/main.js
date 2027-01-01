@@ -418,7 +418,7 @@ function search() {
     if (tr) [...new Set(tr.routes.map(r => r.no))].forEach(no => norm(no) === q && a.push({ k: -1, n: `${t('lines')} ${no}`, s: tr.routes.find(r => r.no === no).name, i: 'bus', c: CATS.bus[1], go: () => open({ line: no }) }))
     if (q.length > 3 && ['farmacie di turno', 'farmacia di turno', 'pharmacy on duty', 'pharmacies on duty'].some(x => x.startsWith(q) || x.includes(q))) a.push({ k: -3, n: t('farmT'), s: dutyTxt(dutyDay()), i: 'pill', c: '#1f8a4c', go: () => toFarm() })
     events.filter(e => e.end >= rome().date).forEach(e => push(e.title, { s: when(e), i: EV[e.cat], c: CATS.events[1], go: () => openEv(e.id) }))
-    P.forEach(p => push(p.n, { w: .2, s: [t(p.k), p.town].join(' · '), i: CATS[p.k][0], c: CATS[p.k][1], go: () => openPoi(p.i) }))
+    P.forEach(p => push(p.n, { w: p.wiki ? .1 : .2, s: [t(p.k), p.town].join(' · '), i: CATS[p.k][0], c: CATS[p.k][1], go: () => openPoi(p.i) }))
     tr?.stops.filter(s => s.inside && s.routes.length).forEach(s => push(s.name, { w: .3, s: t('bus'), i: 'bus', c: CATS.bus[1], go: () => openStop(s.i) }))
     const c = map.getCenter(); addr?.find($('#q').value, [c.lng, c.lat]).forEach(x => a.push({ k: x.k, n: addrName(x), s: x.missing ? `${x.town} · ${t('noNumberS').replace('#', x.missing)}` : x.town, i: 'map-pin', c: '#0f7a80', go: () => openAddr(x) }))
     found = a.sort((x, y) => x.k - y.k).slice(0, 25)
