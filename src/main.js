@@ -146,7 +146,7 @@ function busTab() {
   const c = map.getCenter(), n = B.list.filter(b => b.live).length, sc = B.list.length - n, over = rome().date > tr.to
   const near = tr.stops.filter(s => s.inside && s.routes.length).map(s => [dist(s.lon, s.lat, c.lng, c.lat), s]).sort((a, b) => a[0] - b[0]).slice(0, 5)
   const lines = [...new Map(tr.routes.map(r => [r.no, r])).values()].sort((a, b) => (/^P/.test(a.no) - /^P/.test(b.no)) || a.no.localeCompare(b.no, 'it', { numeric: true }))
-  return `<p>${n ? `<span class="tag live">${n} ${t('liveN')}</span> ` : ''}<span class="tag">${sc} ${t('schedN')}</span></p>${B.state === 'off' ? `<p class="note">${t('liveOff')}</p>` : B.state === 'none' ? `<p class="note">${t('liveNone')}</p>` : ''}${over ? `<p class="note">${t('expired')}</p>` : ''}
+  return `<p>${n ? `<span class="tag live">${n} ${t('liveN')}</span> ` : ''}<span class="tag">${sc} ${t('schedN')}</span></p>${B.state !== 'wait' && !B.list.length && !over ? `<p class="note">${t('noService')}</p>` : B.state === 'off' ? `<p class="note">${t('liveOff')}</p>` : B.state === 'none' ? `<p class="note">${t('liveNone')}</p>` : ''}${over ? `<p class="note">${t('expired')}</p>` : ''}
   <h2>${t('nearStops')}</h2>${near.map(([d, s]) => stopRow(s, `${Math.round(d / 10) * 10} m`)).join('')}<h2>${t('lines')}</h2><div class="lines">${lines.map(r => lineBtn(r, 'button')).join('')}</div>`
 }
 const stopRow = (s, x = '') => `<button class="row" data-stop="${s.i}"><span class="dot" style="--c:${CATS.bus[1]}">${icon('bus')}</span><span><b>${esc(s.name)}</b><small>${[...new Set(s.routes.map(r => tr.routes[r].no))].slice(0, 9).map(esc).join(', ')}</small></span><span class="soft small">${x}</span></button>`

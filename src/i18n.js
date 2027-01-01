@@ -7,6 +7,7 @@ const D = {
   noEvents: ['Nessun evento in queste date.', 'No events on these dates.'], openPage: ['Pagina dell’evento', 'Event page'], alsoHere: ['Altri eventi qui', 'Also at this venue'],
   live: ['In diretta', 'Live'], sched: ['Da orario', 'From timetable'], liveOff: ['Posizioni in diretta non disponibili: mostro quelle previste dall’orario.', 'Live positions are unavailable, so buses are shown where the timetable expects them.'],
   liveNone: ['Nessun autobus in diretta in zona ora: mostro quelli previsti dall’orario.', 'No live buses in the area right now, so buses are shown where the timetable expects them.'],
+  noService: ['Nessun autobus in servizio in zona in questo momento.', 'No buses are running in the area right now.'],
   liveN: ['autobus in diretta', 'live buses'], schedN: ['previsti da orario', 'from the timetable'], nearStops: ['Fermate vicine al centro mappa', 'Stops near the map centre'], lines: ['Linee', 'Lines'], next: ['Prossime partenze', 'Next departures'],
   noDep: ['Nessuna partenza nelle prossime ore.', 'No departures in the next few hours.'], nextStop: ['Prossima fermata', 'Next stop'], follow: ['Segui', 'Follow'], following: ['Stai seguendo', 'Following'], tomorrow: ['domani', 'tomorrow'],
   now: ['ora', 'now'], late: ['in ritardo', 'late'], early: ['in anticipo', 'early'], onTime: ['in orario', 'on time'], expired: ['L’orario caricato è scaduto: serve un file aggiornato.', 'The loaded timetable has expired: a new file is needed.'],
