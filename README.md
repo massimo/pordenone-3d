@@ -27,6 +27,10 @@ BusOne data is free for personal and nonprofit use with attribution. Other organ
 
 These points are stored in the visitor's browser only.
 
+## Saved events and calendar
+
+Saved events live in the visitor's browser. `api/ics.js` serves a calendar file with the chosen reminder (`/api/ics?id=miro&day=2027-02-06&r=eve`). Events whose dates are still approximate have no calendar file.
+
 ## Rebuild the map
 
     pip install pyarrow shapely tippecanoe

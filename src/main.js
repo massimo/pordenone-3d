@@ -10,12 +10,13 @@ import { $, esc, safeUrl, norm, dist, rome, addDays, dayDiff, fmtDay, hhmm } fro
 import { Transit } from './transit.js'
 import { VENUES } from '../lib/venues.js'
 import { parsePoints, validCoord } from './points.js'
+import { googleUrl } from '../lib/ics.js'
 
 ml.setWorkerUrl(workerUrl)
 ml.addProtocol('pmtiles', new Protocol().tile)
 const wide = () => innerWidth >= 760
 const store = (k, d) => { try { return JSON.parse(localStorage[k]) } catch { return d } }
-const S = { dark: store('dark', matchMedia('(prefers-color-scheme:dark)').matches), on: new Set(store('on', ['events', 'bus', 'culture'])), tab: 'events', range: 'month', kind: '', view: null, follow: null, line: null, mine: store('mine', []) }
+const S = { dark: store('dark', matchMedia('(prefers-color-scheme:dark)').matches), on: new Set(store('on', ['events', 'bus', 'culture'])), tab: 'events', range: 'month', kind: '', view: null, follow: null, line: null, mine: store('mine', []), saved: store('saved', []), from: null, to: null, pick: null, cal: null }
 const applyTheme = () => { document.documentElement.dataset.theme = S.dark ? 'dark' : 'light' }
 applyTheme(); setLang(lang)
 const HOME = { center: [12.6606, 45.9556], zoom: 15.6, pitch: 60, bearing: -22 }
@@ -74,28 +75,76 @@ function drawLine() {
 }
 
 // ---------------------------------------------------------------- events
-const spans = () => { const d = rome().date, w = new Date(d + 'T00:00Z').getUTCDay(); return { today: [d, d], weekend: w === 0 ? [d, d] : [addDays(d, 6 - w), addDays(d, 7 - w)], month: [d, addDays(d, 30)], all: [d, '2099'] }[S.range] }
+const spans = () => { const d = rome().date, w = new Date(d + 'T00:00Z').getUTCDay(); return { today: [d, d], weekend: w === 0 ? [d, d] : [addDays(d, 6 - w), addDays(d, 7 - w)], month: [d, addDays(d, 30)], all: [d, '2099'], custom: [S.from || d, S.to || S.from || '2099'] }[S.range] }
 const hits = (e, [a, b]) => e.dates ? e.dates.some(d => d >= a && d <= b) : e.end >= a && e.start <= b
 const listEvents = () => events.filter(e => hits(e, spans()) && (!S.kind || e.cat === S.kind)).sort((a, b) => a.start < b.start ? -1 : 1)
 function drawEvents() {
   vis('events', S.on.has('events')); const g = {}
-  for (const e of listEvents()) if (e.v?.[1]) (g[e.v[0]] ||= []).push(e)
+  const l = listEvents(), cur = S.view?.ev && events.find(e => e.id === S.view.ev); if (cur && !l.includes(cur)) l.push(cur)
+  for (const e of l) if (e.v?.[1]) (g[e.v[0]] ||= []).push(e)
   setSrc('events', fc(Object.entries(g).map(([v, l]) => pt(l[0].v[1], l[0].v[2], { v, k: l[0].cat, x: l.length, n: l.length > 1 ? `${v} (${l.length})` : l[0].title }))))
 }
-const nextDate = e => (e.dates || []).find(d => d >= rome().date) || e.start
+const nextDate = (e, d = rome().date) => (e.dates || []).find(x => x >= d) || e.start
+const wd = d => fmtDay(d, { weekday: 'short' }).replace('.', '')
+const dayFull = d => fmtDay(d, { weekday: 'short', day: 'numeric', month: 'short' })
 function when(e) {
   if (e.approx) return `${fmtDay(e.start, { month: 'long' })}${e.end.slice(0, 7) !== e.start.slice(0, 7) ? ' – ' + fmtDay(e.end, { month: 'long', year: 'numeric' }) : ' ' + e.start.slice(0, 4)}, ${t('approx')}`
-  if (e.dates) return e.dates.map(d => fmtDay(d)).join(', ')
+  if (e.dates) return e.dates.map(dayFull).join(', ')
   if (e.start === e.end) return fmtDay(e.start, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-  return `${fmtDay(e.start)} – ${fmtDay(e.end, { day: 'numeric', month: 'short', year: 'numeric' })}`
+  return `${dayFull(e.start)} – ${dayFull(e.end)} ${e.end.slice(0, 4)}`
 }
-const evRow = e => `<button class="row" data-ev="${esc(e.id)}"><span class="${e.start < rome().date && !e.dates ? 'dot' : 'date'}" style="--c:${CATS.events[1]}">${e.start < rome().date && !e.dates ? icon(EV[e.cat]) : `${e.approx ? '~' : +nextDate(e).slice(8)}<small>${esc(fmtDay(nextDate(e), { month: 'short' }))}</small>`}</span><span><b>${esc(e.title)}</b><small>${esc(e.v?.[0] || t('noVenue'))}${e.start !== e.end && !e.dates ? ` · ${t('until')} ${esc(fmtDay(e.end))}` : ''}${e.approx ? ' · ' + t('approx') : ''}</small></span></button>`
+// ---- saved events. A copy is kept, so an event stays in the collection after it leaves the city listing.
+const savedEv = id => S.saved.find(x => x.id === id)
+const evById = id => events.find(e => e.id === id) || savedEv(id)
+const moved = x => { const e = events.find(y => y.id === x.id); return e && (e.start !== x.start || e.end !== x.end) }
+function toggleSave(id) {
+  if (savedEv(id)) { S.saved = S.saved.filter(x => x.id !== id); toast(t('removedT')) }
+  else { const e = evById(id); if (!e) return; S.saved.push(structuredClone(e)); toast(t('savedT')) }
+  localStorage.saved = JSON.stringify(S.saved); render(true)
+}
+const saveBtn = (id, cls = 'sv') => { const on = !!savedEv(id); return `<button class="${cls}" data-save="${esc(id)}" aria-pressed="${on}" aria-label="${t(on ? 'saved' : 'save1')}">${icon(on ? 'bookmark-check' : 'bookmark')}</button>` }
+function evRow(e, from) {
+  const d0 = typeof from === 'string' ? from : rome().date, run = e.start < d0 && !e.dates, d = nextDate(e, d0)
+  const col = run ? `<span class="dot" style="--c:${CATS.events[1]}">${icon(EV[e.cat])}</span>` : e.approx ? `<span class="date"><small>${t('about')}</small>${esc(fmtDay(d, { month: 'short' }))}</span>` : `<span class="date"><small>${esc(wd(d))}</small>${+d.slice(8)}<small>${esc(fmtDay(d, { month: 'short' }))}</small></span>`
+  return `<div class="evr"><button class="row" data-ev="${esc(e.id)}">${col}<span><b>${esc(e.title)}</b><small>${esc(e.v?.[0] || t('noVenue'))}${e.start !== e.end && !e.dates ? ` · ${t('until')} ${esc(e.approx ? fmtDay(e.end, { month: 'long' }) : dayFull(e.end))}` : ''}${e.dates?.length > 1 ? ' · ' + esc(e.dates.map(dayFull).join(', ')) : ''}</small></span></button>${saveBtn(e.id)}</div>`
+}
+// ---- date range picker
+const rangeTxt = () => !S.from ? t('dates') : !S.to || S.to === S.from ? dayFull(S.from) : `${fmtDay(S.from)} – ${fmtDay(S.to)}`
+function picker() {
+  const now = rome().date, m = S.pick.m, y = +m.slice(0, 4), mo = +m.slice(5), n = new Date(Date.UTC(y, mo, 0)).getUTCDate(), lead = (new Date(m + '-01T00:00Z').getUTCDay() + 6) % 7, { a, b } = S.pick
+  const busy = new Set(); for (const e of events) if (!e.approx) (e.dates || [e.start]).forEach(d => d.startsWith(m) && busy.add(d))
+  const days = Array.from({ length: n }, (_, i) => `${m}-${String(i + 1).padStart(2, '0')}`)
+  return `<div class="pick"><div class="pm"><button data-month="-1" aria-label="${t('prevM')}" ${m <= now.slice(0, 7) ? 'disabled' : ''}>${icon('chevron-left')}</button><b>${esc(fmtDay(m + '-01', { month: 'long', year: 'numeric' }))}</b><button data-month="1" aria-label="${t('nextM')}">${icon('chevron-right')}</button></div>
+  <div class="pg">${Array.from({ length: 7 }, (_, i) => `<i>${esc(wd(addDays('2027-01-04', i)))}</i>`).join('')}${days.map((d, i) => `<button data-day="${d}" ${i ? '' : `style="grid-column-start:${lead + 1}"`} ${d < now ? 'disabled' : ''} class="${d === a || d === b ? 'end' : a && b && d > a && d < b ? 'in' : ''}${d === a && b && b !== a ? ' l' : ''}${d === b && b !== a ? ' r' : ''}" aria-pressed="${d === a || d === b}" aria-label="${esc(fmtDay(d, { weekday: 'long', day: 'numeric', month: 'long' }))}">${i + 1}${busy.has(d) ? '<u></u>' : ''}</button>`).join('')}</div>
+  <p class="soft small">${a ? b ? esc(`${dayFull(a)} – ${dayFull(b)}`) : t('pickEnd') : t('pickStart')}</p><div class="acts"><button class="btn p" data-apply ${a ? '' : 'disabled'}>${t('showDates')}</button><button class="btn" data-clear>${t('clear')}</button></div></div>`
+}
 function eventsTab() {
-  const d = rome().date, l = listEvents(), run = l.filter(e => e.start < d && !e.dates), up = l.filter(e => e.start >= d || e.dates).sort((a, b) => nextDate(a) < nextDate(b) ? -1 : 1)
-  return `<div class="seg">${['today', 'weekend', 'month', 'all'].map(r => `<button data-range="${r}" aria-pressed="${S.range === r}">${t(r)}</button>`).join('')}</div>
+  const d = spans()[0], l = listEvents(), run = l.filter(e => e.start < d && !e.dates), up = l.filter(e => e.start >= d || e.dates).sort((a, b) => nextDate(a, d) < nextDate(b, d) ? -1 : 1), cu = S.range === 'custom'
+  const list = x => x.map(e => evRow(e, d)).join('')
+  return `<div class="seg"><button data-dates aria-pressed="${cu}" aria-expanded="${!!S.pick}">${icon('calendar-range')}${esc(cu ? rangeTxt() : t('dates'))}</button>${['today', 'weekend', 'month', 'all'].map(r => `<button data-range="${r}" aria-pressed="${S.range === r}">${t(r)}</button>`).join('')}</div>${S.pick ? picker() : ''}
   <div class="seg">${['', ...Object.keys(EV)].filter(k => !k || events.some(e => e.cat === k)).map(k => `<button data-kind="${k}" aria-pressed="${S.kind === k}">${t(k || 'all')}</button>`).join('')}</div>
-  ${up.length ? `<h2>${t('coming')}</h2>${up.slice(0, 120).map(evRow).join('')}` : ''}${run.length ? `<h2>${t('running')}</h2>${run.map(evRow).join('')}` : ''}${l.length ? '' : `<p class="soft">${t('noEvents')}</p>`}
+  ${up.length ? `<h2>${t('coming')}</h2>${list(up.slice(0, 200))}` : ''}${run.length ? `<h2>${t('running')}</h2>${list(run)}` : ''}${l.length ? '' : `<p class="soft">${t('noEvents')}</p>`}
   <p class="soft small">${t('source')}: <a href="https://pordenonecityexperience.com/it/events" target="_blank" rel="noopener">Pordenone City Experience</a>, ${esc(fmtDay(S.eventsAt || d, { day: 'numeric', month: 'long' }))}</p>`
+}
+// ---- one event: a strong card, its calendar options, then everything else
+const REM = { none: 'rNone', day: 'rDay', eve: 'rEve', week: 'rWeek' }
+function calPanel(e) {
+  if (e.approx) return `<div class="calp"><p>${t('noCal')}</p></div>`
+  const c = S.cal, multi = e.start !== e.end, day = multi ? c.day : ''
+  const minD = e.start > rome().date ? e.start : rome().date
+  const q = new URLSearchParams({ id: e.id, r: c.r, ...(day && { day }) })
+  return `<div class="calp"><h2>${t('calT')}</h2>${multi ? `<fieldset><legend>${t('whichDay')}</legend><div class="opts"><button data-cday="${c.day || (e.dates ? nextDate(e) : minD)}" aria-pressed="${!!c.day}">${t('oneDay')}</button><button data-cday="" aria-pressed="${!c.day}">${t(e.dates ? 'allDates' : 'whole')}</button></div>${c.day ? e.dates ? `<div class="opts">${e.dates.filter(d => d >= rome().date).map(d => `<button data-cday="${d}" aria-pressed="${c.day === d}">${esc(dayFull(d))}</button>`).join('')}</div>` : `<input type="date" id="c-day" aria-label="${t('whichDay')}" min="${minD}" max="${e.end}" value="${c.day}">` : ''}</fieldset>` : ''}
+  <fieldset><legend>${t('remind')}</legend><div class="opts">${Object.entries(REM).map(([k, l]) => `<button data-rem="${k}" aria-pressed="${c.r === k}">${t(l)}</button>`).join('')}</div></fieldset>${c.r === 'none' ? '' : `<p class="soft small">${t('rAt')}</p>`}
+  <div class="acts"><a class="btn p" href="/api/ics?${esc(q)}">${icon('calendar-plus')}${t('addCal')}</a><a class="btn" target="_blank" rel="noopener" href="${esc(googleUrl(e, { day: day || (e.dates ? nextDate(e) : ''), place: e.v?.[0] || 'Pordenone' }))}">Google Calendar</a></div><p class="soft small">${t('gNote')}</p></div>`
+}
+function evCard(id) {
+  const e = evById(id); if (!e) return headX(t('events'), t('noEvents'))
+  const o = events.filter(x => x.id !== id && x.venue && x.venue === e.venue && x.end >= rome().date).slice(0, 8), on = !!savedEv(id), d = nextDate(e)
+  const big = e.approx ? `<b class="m">${esc(fmtDay(d, { month: 'short' }))}</b><small>${d.slice(0, 4)}</small>` : `<small>${esc(wd(d))}</small><b>${+d.slice(8)}</b><small>${esc(fmtDay(d, { month: 'short' }))}</small>`
+  return `<article class="hero"><span class="art">${icon(EV[e.cat])}</span><button class="hx" data-close aria-label="${t('back')}">${icon('x')}</button>
+    <div class="ht"><div class="hd">${big}</div><span>${t(e.cat)}</span></div><h1>${esc(e.title)}</h1><p class="hw">${icon('calendar-days')}<span>${esc(when(e))}</span></p><p class="hw">${icon('map-pin')}<span>${esc(e.v?.[0] || t('noVenue'))}</span></p>
+    <div class="ha"><button class="main" data-save="${esc(id)}" aria-pressed="${on}">${icon(on ? 'bookmark-check' : 'bookmark')}${t(on ? 'saved' : 'save1')}</button><button class="main" data-cal aria-expanded="${!!S.cal}">${icon('calendar-plus')}${t('cal')}</button>${e.v?.[1] ? `<a target="_blank" rel="noopener" aria-label="${t('route')}" title="${t('route')}" href="https://www.google.com/maps/dir/?api=1&destination=${+e.v[2]},${+e.v[1]}">${icon('route')}</a>` : ''}${safeUrl(e.url) ? `<a target="_blank" rel="noopener" aria-label="${t('openPage')}" title="${t('openPage')}" href="${esc(e.url)}">${icon('external-link')}</a>` : ''}</div></article>
+  ${S.cal ? calPanel(e) : ''}${e.desc ? `<p class="desc">${esc(e.desc)}</p>` : ''}${o.length ? `<section class="also"><h2>${t('alsoHere')}</h2>${o.map(x => `<button data-ev="${esc(x.id)}"><span>${esc(x.approx ? '~ ' + fmtDay(x.start, { month: 'short' }) : x.start < rome().date && !x.dates ? `${t('untilD')} ${fmtDay(x.end)}` : dayFull(nextDate(x)))}</span>${esc(x.title)}</button>`).join('')}</section>` : ''}`
 }
 
 // ---------------------------------------------------------------- buses
@@ -180,11 +229,8 @@ const V = {
     const rs = tr.routes.filter(r => r.no === no), n = B.list.filter(b => b.route.no === no)
     return `<div class="head">${lineBtn(rs[0])}<div><h1>${esc(rs[0].name)}</h1></div><button class="x" data-close aria-label="${t('back')}">${icon('x')}</button></div>` + (n.map(b => `<button class="row" data-bus="${esc(b.id)}"><span class="dot" style="--c:${rs[0].color}">${icon('bus')}</span><span><b>${esc(b.trip?.head || '')}</b><small>${esc(b.next?.name || '')}</small></span><span class="tag ${b.live ? 'live' : ''}">${t(b.live ? 'live' : 'sched')}</span></button>`).join('') || serviceNote(no))
   },
-  ev(id) {
-    const e = events.find(x => x.id === id), o = events.filter(x => x !== e && x.venue && x.venue === e.venue && x.end >= rome().date).slice(0, 8)
-    return headX(esc(e.title), esc(when(e))) + `<p><span class="tag">${icon(EV[e.cat])}${t(e.cat)}</span> <span class="tag">${icon('map-pin')}${esc(e.v?.[0] || t('noVenue'))}</span></p>${e.desc ? `<p>${esc(e.desc)}</p>` : ''}<div class="acts">${e.v?.[1] ? dirBtn(e.v[1], e.v[2]) : ''}${safeUrl(e.url) ? `<a class="btn" target="_blank" rel="noopener" href="${esc(e.url)}">${icon('external-link')}${t('openPage')}</a>` : ''}</div>${o.length ? `<h2>${t('alsoHere')}</h2>${o.map(evRow).join('')}` : ''}`
-  },
-  venue(v) { const l = listEvents().filter(e => e.v?.[0] === v); return headX(esc(v), '') + `<div class="acts">${dirBtn(l[0]?.v[1], l[0]?.v[2])}</div>` + l.map(evRow).join('') },
+  ev: evCard,
+  venue(v) { const l = listEvents().filter(e => e.v?.[0] === v); return headX(esc(v), '') + `<div class="acts">${dirBtn(l[0]?.v[1], l[0]?.v[2])}</div>` + l.map(e => evRow(e)).join('') },
   poi(i) {
     const p = P[i]
     return headX(esc(p.n), esc([p.addr, p.town].filter(Boolean).join(', '))) + `<p><span class="tag" >${icon(CATS[p.k][0])}${t(p.k)}</span></p><div class="acts">${dirBtn(p.lon, p.lat)}${p.tel ? `<a class="btn" href="tel:${esc(p.tel)}">${icon('phone')}${t('call')}</a>` : ''}${safeUrl(p.web) ? `<a class="btn" target="_blank" rel="noopener" href="${esc(p.web)}">${icon('external-link')}${t('site')}</a>` : ''}</div>`
@@ -193,10 +239,14 @@ const V = {
 }
 function mineTab() {
   const f = S.form || {}
-  return `<p class="soft">${t('mineHint')}</p><form class="f" id="add"><label>${t('lat')}<input id="a-lat" inputmode="decimal" placeholder="45.9564" value="${esc(f.lat ?? '')}" required></label><label>${t('lon')}<input id="a-lon" inputmode="decimal" placeholder="12.6601" value="${esc(f.lon ?? '')}" required></label>
+  const now = rome().date, sv = S.saved.map(x => ({ ...evById(x.id), old: moved(x) })).sort((a, b) => nextDate(a) < nextDate(b) ? -1 : 1), cur = sv.filter(e => e.end >= now), past = sv.filter(e => e.end < now)
+  const mark = e => evRow(e) + (e.old ? `<p class="chg">${t('changed')}: ${esc(when(e))}</p>` : '')
+  const ev = `<h2>${t('myEvents')}</h2>${sv.length ? cur.map(mark).join('') : `<p class="note">${t('noSaved')}</p>`}${past.length ? `<h2>${t('pastEv')}</h2>${past.map(e => evRow(e)).join('')}` : ''}`
+  const pl = `<h2>${t('places')}</h2><p class="soft small">${t('mineHint')}</p><form class="f" id="add"><label>${t('lat')}<input id="a-lat" inputmode="decimal" placeholder="45.9564" value="${esc(f.lat ?? '')}" required></label><label>${t('lon')}<input id="a-lon" inputmode="decimal" placeholder="12.6601" value="${esc(f.lon ?? '')}" required></label>
   <label class="w">${t('name')}<input id="a-name" maxlength="80" value="${esc(f.name ?? '')}"></label><div class="cols w">${USER_COLORS.map((c, i) => `<label><input type="radio" name="col" value="${i}" ${i ? '' : 'checked'} aria-label="${i + 1}"><i style="--c:${c}"></i></label>`).join('')}</div>
   <button class="btn p w" style="justify-content:center">${icon('plus')}${t('save')}</button></form><div class="acts"><button class="btn" data-centre>${icon('crosshair')}${t('useCentre')}</button><label class="btn">${icon('upload')}${t('importF')}<input id="file" type="file" accept=".csv,.json,.geojson,.txt" hidden></label></div>
   ${S.mine.map((m, i) => `<button class="row" data-my="${i}"><span class="dot" style="--c:${USER_COLORS[m.color || 0]}">${icon('map-pin')}</span><span><b>${esc(m.name)}</b><small>${m.lat.toFixed(5)}, ${m.lon.toFixed(5)}</small></span></button>`).join('')}`
+  return S.form ? pl + ev : ev + pl
 }
 function render(keep) {
   const b = $('#body'), y = b.scrollTop; $('#tabs').hidden = !!S.view
@@ -209,16 +259,17 @@ function render(keep) {
 const pad = () => wide() ? { left: 400, top: 60, bottom: 0, right: 0 } : { top: 110, bottom: Math.min(sheetH(), innerHeight * .55), left: 0, right: 0 }
 const fly = (lon, lat, zoom = 16.6) => map.flyTo({ center: [lon, lat], zoom: Math.max(map.getZoom(), zoom), padding: pad(), duration: 1400 })
 function open(view, at, zoom) {
-  S.view = view; S.follow = null
+  if (!S.view) S.back = { tab: S.tab, y: $('#body').scrollTop }
+  S.view = view; S.follow = null; S.cal = null
   const k = Object.keys(view)[0], v = view[k]
   if (k === 'line') { S.line = v; S.lineShapes = tr.routeShapes(v); S.lineColor = tr.routes.find(r => r.no === v).color } else if (k === 'bus') { const b = B.list.find(x => x.id === v); S.line = null; S.lineShapes = b?.trip ? [b.trip.sh] : []; S.lineColor = b?.route.color } else { S.line = null; S.lineShapes = null }
   if (k === 'line' || k === 'bus' || k === 'stop') toggle('bus', true)
-  drawLine(); drawStops(); drawBuses(); setSrc('sel', fc(at && k !== 'bus' ? [pt(...at, {})] : []))
+  drawEvents(); drawLine(); drawStops(); drawBuses(); setSrc('sel', fc(at && k !== 'bus' ? [pt(...at, {})] : []))
   sheet(sheetS === 'full' ? 'half' : sheetS === 'peek' ? 'half' : sheetS); render()
   if (at) fly(...at, zoom)
 }
-function close() { S.view = S.line = S.lineShapes = S.follow = null; drawLine(); drawStops(); drawBuses(); setSrc('sel', fc([])); render() }
-const openEv = id => { const e = events.find(x => x.id === id); toggle('events', true); open({ ev: id }, e.v?.[1] ? [e.v[1], e.v[2]] : null) }
+function close() { S.view = S.line = S.lineShapes = S.follow = null; drawLine(); drawStops(); drawBuses(); setSrc('sel', fc([])); render(); if (S.back?.tab === S.tab) $('#body').scrollTop = S.back.y; S.back = null }
+const openEv = id => { const e = evById(id); if (!e) return; toggle('events', true); open({ ev: id }, e.v?.[1] ? [e.v[1], e.v[2]] : null) }
 const openStop = i => open({ stop: i }, [tr.stops[i].lon, tr.stops[i].lat])
 const openBus = id => { const b = B.list.find(x => x.id === id); open({ bus: id }, b && [b.p?.lon ?? b.lon, b.p?.lat ?? b.lat], 16) }
 const openPoi = i => { toggle(P[i].k, true); open({ poi: i }, [P[i].lon, P[i].lat]) }
@@ -227,7 +278,16 @@ const openMy = i => open({ my: i }, [S.mine[i].lon, S.mine[i].lat])
 $('#sheet').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset
   if (d.tab) { S.tab = d.tab; S.form = null; render(); if (sheetS === 'peek') sheet('half') }
-  else if (d.range) { S.range = d.range; render(); drawEvents() } else if ('kind' in d) { S.kind = d.kind; render(); drawEvents() }
+  else if (d.save) toggleSave(d.save)
+  else if (d.range) { S.range = d.range; S.pick = null; render(); drawEvents() }
+  else if ('dates' in d) { S.pick = S.pick ? null : { m: (S.from || rome().date).slice(0, 7), a: S.range === 'custom' ? S.from : null, b: S.range === 'custom' ? S.to : null }; if (S.pick && !wide()) sheet('full'); render(true) }
+  else if (d.month) { const [y, m] = S.pick.m.split('-').map(Number); S.pick.m = new Date(Date.UTC(y, m - 1 + +d.month, 1)).toISOString().slice(0, 7); render(true) }
+  else if (d.day) { const k = S.pick; if (!k.a || k.b || d.day < k.a) { k.a = d.day; k.b = null } else k.b = d.day; render(true) }
+  else if ('apply' in d) { S.from = S.pick.a; S.to = S.pick.b || S.pick.a; S.range = 'custom'; S.pick = null; if (!wide()) sheet('half'); render(); drawEvents() }
+  else if ('clear' in d) { S.from = S.to = S.pick = null; S.range = 'month'; if (!wide()) sheet('half'); render(); drawEvents() }
+  else if ('cal' in d) { const e = evById(S.view.ev), long = dayDiff(e.end, e.start) > 9; S.cal = S.cal ? null : { r: 'eve', day: e.dates ? nextDate(e) : long ? (e.start > rome().date ? e.start : rome().date) : '' }; if (S.cal && !wide()) sheet('full'); render(true) }
+  else if ('cday' in d) { S.cal.day = d.cday; render(true) } else if (d.rem) { S.cal.r = d.rem; render(true) }
+  else if ('kind' in d) { S.kind = d.kind; render(); drawEvents() }
   else if (d.ev) openEv(d.ev); else if (d.stop) openStop(+d.stop); else if (d.bus) openBus(d.bus)
   else if (d.line) { open({ line: d.line }); const c = S.lineShapes.flatMap(i => tr.shape(i).c); if (c.length) map.fitBounds(c.reduce((q, p) => q.extend(p), new ml.LngLatBounds(c[0], c[0])), { padding: wide() ? { left: 430, top: 80, right: 80, bottom: 40 } : { top: 130, bottom: sheetH() + 20, left: 30, right: 60 }, pitch: 30, maxZoom: 15 }) }
   else if (d.trip) { const x = B.list.find(q => q.trip?.i === +d.trip); if (x) openBus(x.id); else { const x = tr.trips[+d.trip]; $(`#body`); open({ line: x.route.no }) } }
@@ -245,7 +305,7 @@ function addPoint(p, quiet) {
 }
 $('#sheet').addEventListener('submit', e => { e.preventDefault(); const n = v => v.trim().replace(',', '.'); const i = addPoint({ lat: n($('#a-lat').value), lon: n($('#a-lon').value), name: $('#a-name').value.trim(), color: $('#add').col.value }); if (i >= 0) { S.form = null; openMy(i); toast(t('added')) } })
 $('#sheet').addEventListener('paste', e => { if (!/^a-l/.test(e.target.id)) return; const m = e.clipboardData.getData('text').match(/(-?\d+\.\d+)[,;\s]+(-?\d+\.\d+)/); if (m) { e.preventDefault(); $('#a-lat').value = m[1]; $('#a-lon').value = m[2] } })
-$('#sheet').addEventListener('change', async e => { if (e.target.id !== 'file') return; let l = []; try { l = parsePoints(await e.target.files[0].text()) } catch {} const i = l.map(p => addPoint(p, true)).filter(i => i >= 0); toast(i.length ? `${i.length} ${t('imported')}` : t('importBad')); render(); if (i.length) fly(S.mine[i[0]].lon, S.mine[i[0]].lat, 14) })
+$('#sheet').addEventListener('change', async e => { if (e.target.id === 'c-day') { const i = e.target; if (i.value && i.checkValidity()) S.cal.day = i.value; i.blur(); return render(true) } if (e.target.id !== 'file') return; let l = []; try { l = parsePoints(await e.target.files[0].text()) } catch {} const i = l.map(p => addPoint(p, true)).filter(i => i >= 0); toast(i.length ? `${i.length} ${t('imported')}` : t('importBad')); render(); if (i.length) fly(S.mine[i[0]].lon, S.mine[i[0]].lat, 14) })
 /** Plot things from code: mappa.add({lat, lon, name, color}) */
 window.mappa = { map, add: p => addPoint(p), get points() { return structuredClone(S.mine) }, clear() { S.mine = []; saveMine() } }
 function newAt(lng) { S.view = null; S.tab = 'mine'; S.form = { lat: lng.lat.toFixed(5), lon: lng.lng.toFixed(5) }; setSrc('sel', fc([pt(lng.lng, lng.lat, {})])); render(); sheet('half') }
