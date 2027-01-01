@@ -6,7 +6,7 @@ export const LIGHTS = {
   dusk: { sun: [.74, .52, .40], amb: [.50, .51, .66], low: [.38, .36, .46], lit: .34, up: .5, dir: [-.86, -.42, .28], win: [.30, .31, .44] },
   night: { sun: [.16, .24, .32], amb: [.17, .25, .33], low: [.10, .15, .20], lit: .30, up: .95, dir: [-.42, -.55, .72], win: [.07, .11, .15] },
 }
-const HEAD = `#version 300 es
+export const HEAD = `#version 300 es
 precision highp float;
 uniform vec3 sun, amb, low, dir, win; uniform float lit, up;
 float hash(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
@@ -83,7 +83,7 @@ function treeMesh(cone) {
   else { blob(o, 0, 0, .6, .86, .36, 7, 4, 0); blob(o, .42, .2, .5, .5, .22, 5, 3, 1) }
   return new Float32Array(o)
 }
-const mul = (a, b) => { const o = new Float64Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o }
+export const mul = (a, b) => { const o = new Float64Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o }
 
 /** MapLibre custom layer. state: { mode, trees } */
 export function cityLayer(D, state) {

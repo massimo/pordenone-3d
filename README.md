@@ -57,6 +57,17 @@ Saved events live in the visitor's browser. `api/ics.js` serves a calendar file 
 
 Rebuild it before the tiles, which need its shadows: `python3 data-pipeline/build_city.py <overture dir> <work dir> public/data`.
 
+## Simulated cars and people
+
+Off by default, behind the car button. `lib/traffic.js` estimates how busy the centre is for a date and hour; `src/traffic.js` moves the figures; `src/simui.js` is the control panel.
+
+- **Estimates, not counts.** The hourly curves are assumptions. Real inputs: road types, shops, bars and schools (`public/data/traffic.json`), the 2026-27 school calendar, the Wednesday and Saturday market, listed events and bus timetables. Event listings have no hours, so evening events are assumed to start around 20:30.
+- The number of figures shows relative activity. They only live near the view, and are drawn larger than life so they can be seen.
+- On a slow phone the app draws fewer figures, less often. `?hq` switches that off.
+- `BREAKS` in `lib/traffic.js` needs the new school calendar every year.
+
+Rebuild the streets: `python3 data-pipeline/build_traffic.py <overture dir> public/data`.
+
 ## Rebuild the map
 
     pip install pyarrow shapely tippecanoe

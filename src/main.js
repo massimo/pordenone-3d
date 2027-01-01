@@ -14,6 +14,7 @@ import { googleUrl } from '../lib/ics.js'
 import { parseHours, hoursOn, status, matchHours, kindOf } from '../lib/hours.js'
 import { Addresses } from './address.js'
 import { cityLayer, loadCity } from './city.js'
+import { simulation } from './simui.js'
 
 ml.setWorkerUrl(workerUrl)
 ml.addProtocol('pmtiles', new Protocol().tile)
@@ -101,14 +102,17 @@ let slow = [], lastF = 0
 map.on('render', () => {
   const n = performance.now(), d = n - lastF; lastF = n; if (hq || !map.isMoving() || !map.getLayer('city') || d > 400) return
   slow.push(d); if (slow.length < 50) return
-  const m = slow.sort((a, b) => a - b)[25]; slow = []; if (m > 48 && city.level > 0) { city.level--; sessionStorage.city = city.level; addCity() }
+  const m = slow.sort((a, b) => a - b)[25]; slow = []; if (m > 48 && !simu.lighter() && city.level > 0) { city.level--; sessionStorage.city = city.level; addCity() }
 })
 map.on('moveend', wantCity); map.on('load', wantCity)
+
+// ---------------------------------------------------------------- simulated traffic (off until asked for)
+const simu = simulation({ map, mode: () => S.light, hq, transit: () => tr, events: () => events, changed: () => drawBuses(), go: k => k === 'simErr' ? toast(t(k)) : map.easeTo({ center: [12.6612, 45.9582], zoom: Math.max(16.4, Math.min(map.getZoom(), 17)), pitch: 46, duration: 1200, offset: wide() ? [150, -40] : [0, -130] }) })
 
 // ---------------------------------------------------------------- overlays
 async function overlays() {
   for (const [id, im] of await images) if (!map.hasImage(id)) map.addImage(id, im, { pixelRatio: 2 })
-  addCity()
+  addCity(); simu.add()
   const c = S.dark ? { ink: '#f2f4ee', halo: S.light === 'dusk' ? '#2e2b3c' : '#10211f' } : { ink: '#26413d', halo: '#ffffff' }
   const src = id => map.getSource(id) || map.addSource(id, { type: 'geojson', data: fc([]) })
   ;['line', 'stops', 'pois', 'events', 'mine', 'busbox', 'bus', 'sel', 'farm'].forEach(src)
@@ -241,7 +245,7 @@ function box(b, z, out) {
 let busTick = 0
 function drawBuses() {
   if (!tr || !map.getSource('bus')) return
-  const show = S.on.has('bus') || S.follow; vis('bus', show); vis('busbox', show); if (!show) return
+  const show = (S.on.has('bus') || S.follow) && !simu.away; vis('bus', show); vis('busbox', show); if (!show) return
   const z = map.getZoom(), boxes = [], pts = []
   for (const b of B.list) {
     if (S.line && b.route.no !== S.line && b.id !== S.follow) continue
@@ -421,7 +425,7 @@ $('#sheet').addEventListener('submit', e => { e.preventDefault(); const n = v =>
 $('#sheet').addEventListener('paste', e => { if (!/^a-l/.test(e.target.id)) return; const m = e.clipboardData.getData('text').match(/(-?\d+\.\d+)[,;\s]+(-?\d+\.\d+)/); if (m) { e.preventDefault(); $('#a-lat').value = m[1]; $('#a-lon').value = m[2] } })
 $('#sheet').addEventListener('change', async e => { if (e.target.id === 'ph-day') { const i = e.target; if (i.value && i.checkValidity()) S.ph = i.value; i.blur(); render(); drawFarm(); return } if (e.target.id === 'c-day') { const i = e.target; if (i.value && i.checkValidity()) S.cal.day = i.value; i.blur(); return render(true) } if (e.target.id !== 'file') return; let l = []; try { l = parsePoints(await e.target.files[0].text()) } catch {} const i = l.map(p => addPoint(p, true)).filter(i => i >= 0); toast(i.length ? `${i.length} ${t('imported')}` : t('importBad')); render(); if (i.length) fly(S.mine[i[0]].lon, S.mine[i[0]].lat, 14) })
 /** Plot things from code: mappa.add({lat, lon, name, color}) */
-window.mappa = { map, add: p => addPoint(p), get points() { return structuredClone(S.mine) }, clear() { S.mine = []; saveMine() } }
+window.mappa = { map, simu, add: p => addPoint(p), get points() { return structuredClone(S.mine) }, clear() { S.mine = []; saveMine() } }
 function newAt(lng) { S.view = null; S.tab = 'mine'; S.form = { lat: lng.lat.toFixed(5), lon: lng.lng.toFixed(5) }; setSrc('sel', fc([pt(lng.lng, lng.lat, {})])); render(); sheet('half') }
 
 // ---------------------------------------------------------------- sheet
@@ -444,13 +448,15 @@ addEventListener('resize', () => sheet(sheetS))
 function chrome() {
   $('#q').placeholder = t('search'); $('#q').setAttribute('aria-label', t('search')); $('[data-i=search]').innerHTML = icon('search'); $('#lang').textContent = lang === 'it' ? 'EN' : 'IT'; $('#lang').setAttribute('aria-label', lang === 'it' ? 'English' : 'Italiano')
   $('#chips').innerHTML = Object.entries(CATS).filter(([k]) => k !== 'mine').map(([k, [n, c]]) => `<button class="chip" style="--c:${c}" data-chip="${k}" aria-pressed="${S.on.has(k)}">${icon(n)}${t(k)}</button>`).join('')
-  for (const [id, n, l] of [['f-theme', { day: 'sunset', dusk: 'moon', night: 'sun' }[S.light], 'theme'], ['f-tilt', 'box', 'tilt'], ['f-loc', 'locate-fixed', 'locate'], ['f-add', 'plus', 'add']]) { $('#' + id).innerHTML = icon(n); $('#' + id).setAttribute('aria-label', t(l)); $('#' + id).title = t(l) }
+  simu.draw()
+  for (const [id, n, l] of [['f-sim', 'car', 'simT'], ['f-theme', { day: 'sunset', dusk: 'moon', night: 'sun' }[S.light], 'theme'], ['f-tilt', 'box', 'tilt'], ['f-loc', 'locate-fixed', 'locate'], ['f-add', 'plus', 'add']]) { $('#' + id).innerHTML = icon(n); $('#' + id).setAttribute('aria-label', t(l)); $('#' + id).title = t(l) }
 }
 function toggle(k, on = !S.on.has(k)) { on ? S.on.add(k) : S.on.delete(k); localStorage.on = JSON.stringify([...S.on]); $(`[data-chip=${k}]`)?.setAttribute('aria-pressed', on); drawPois(); drawEvents(); drawStops(); drawBuses() }
 $('#chips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const k = b.dataset.chip; toggle(k); if (S.on.has(k) && (k === 'events' || k === 'bus')) { S.tab = k; close() } })
 $('#lang').onclick = () => { setLang(lang === 'it' ? 'en' : 'it'); chrome(); render() }
 $('#f-add').onclick = () => newAt(map.getCenter())
 $('#f-loc').onclick = () => geo.trigger()
+$('#f-sim').onclick = () => simu.toggle()
 $('#f-tilt').onclick = () => map.easeTo(map.getPitch() > 20 ? { pitch: 0, bearing: 0, duration: 800 } : { pitch: 60, bearing: -22, duration: 800 })
 $('#f-theme').onclick = () => { S.light = LIGHT[(LIGHT.indexOf(S.light) + 1) % 3]; S.dark = S.light !== 'day'; localStorage.light = S.light; applyTheme(); chrome(); toast(t(S.light)); map.setStyle(makeStyle(S.light), { diff: false }); map.once('style.load', overlays) }
 const toast = m => { const e = $('#toast'); e.textContent = m; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2600) }
