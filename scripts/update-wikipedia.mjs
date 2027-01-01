@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 const FILE = 'public/data/wiki.json', sleep = ms => new Promise(r => setTimeout(r, ms))
 const plain = s => (s || '').replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&nbsp;/g, ' ').replace(/&[a-z]+;/g, ' ').replace(/\s+/g, ' ').trim()
+const author = s => plain(s).replace(/^(Nessun autore leggibile automaticamente\. |L'utente che ha caricato in origine il file è stato )/, '').replace(/( presunto|~commonswiki| di Wikipedia in).*$/, '').slice(0, 80)
 /** At most about `max` characters, ending at a sentence. */
 export function shorten(s, max = 520) {
   s = s.replace(/\s+/g, ' ').replace(/\(\s*[,;]?\s*\)/g, '').replace(/ +([,.;])/g, '$1').trim(); if (s.length <= max) return s
@@ -28,7 +29,7 @@ async function pages(lang, titles, p, n = 20) {
     const part = titles.slice(i, i + n); let cont = {}
     do {
       const r = await api(lang, { titles: part.join('|'), ...p, ...cont }), to = Object.fromEntries([...(r.query.normalized || []), ...(r.query.redirects || [])].map(x => [x.from, x.to]))
-      for (const t of part) { const x = to[to[t]] || to[t] || t, pg = r.query.pages.find(q => q.title === x); if (pg && !pg.missing) out[t] = { ...out[t], ...pg } }
+      for (const t of part) { const x = to[to[t]] || to[t] || t, pg = r.query.pages.find(q => q.title === x); if (pg && (!pg.missing || pg.imageinfo)) out[t] = { ...out[t], ...pg } }
       cont = r.continue
     } while (cont)
   }
@@ -37,6 +38,8 @@ async function pages(lang, titles, p, n = 20) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const want = JSON.parse(readFileSync('data-pipeline/wiki-places.json', 'utf8')).places
   const it = await pages('it', want.map(w => w.title), { prop: 'extracts|pageimages|langlinks|coordinates', exintro: 1, explaintext: 1, exlimit: 20, piprop: 'name', pilimit: 20, lllang: 'en', lllimit: 50, colimit: 50 })
+  // Some articles open with a single short line: take the text that follows too.
+  for (const p of new Set(Object.values(it))) if (p.extract && p.extract.length < 150) { const r = await api('it', { titles: p.title, prop: 'extracts', explaintext: 1, exsectionformat: 'wiki', exchars: 1100 }), b = r.query.pages[0].extract || ''; p.extract = b.split('\n').filter(l => l.length > 50 && !l.startsWith('=')).slice(0, 3).join(' ') || p.extract }
   const enT = Object.values(it).map(p => p.langlinks?.[0]?.title).filter(Boolean), en = enT.length ? await pages('en', enT, { prop: 'extracts', exintro: 1, explaintext: 1, exlimit: 20 }) : {}
   const files = [...new Set(Object.values(it).map(p => p.pageimage).filter(Boolean))].map(f => `File:${f.replace(/_/g, ' ')}`)
   const img = await pages('it', files, { prop: 'imageinfo', iiprop: 'url|size|extmetadata', iiurlwidth: 640, iiextmetadatafilter: 'Artist|LicenseShortName|LicenseUrl' }, 40)
@@ -48,7 +51,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (w.at && !w.poi && !e.at) continue
     if (et && en[et]?.extract) e.en = [en[et].title, shorten(en[et].extract)]
     // Only photos with a stated free licence; the licence and author are shown with the photo.
-    if (f?.thumburl && /^(cc|public domain|pd|gfdl|no restrictions|copyrighted free use)/i.test(m.LicenseShortName?.value || '') && !/\.svg$/i.test(p.pageimage)) e.img = { u: f.thumburl, w: f.thumbwidth, h: f.thumbheight, p: f.descriptionurl, a: plain(m.Artist?.value).slice(0, 80), l: plain(m.LicenseShortName.value), lu: m.LicenseUrl?.value || '' }
+    if (f?.thumburl && /^(cc|public domain|pd|gfdl|no restrictions|copyrighted free use)/i.test(m.LicenseShortName?.value || '') && !/\.svg$/i.test(p.pageimage)) e.img = { u: f.thumburl.split('?')[0], w: f.thumbwidth, h: f.thumbheight, p: f.descriptionurl, a: author(m.Artist?.value), l: plain(m.LicenseShortName.value), lu: m.LicenseUrl?.value || '' }
     out.push(e)
   }
   const old = existsSync(FILE) ? JSON.parse(readFileSync(FILE, 'utf8')) : { places: [] }
