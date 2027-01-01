@@ -1,0 +1,553 @@
+{
+ "note": "Checked by hand. poi = name of an existing place in pois.json; otherwise the article adds a place at 'at'.",
+ "places": [
+  {
+   "title": "Villa Varda",
+   "comune": "Brugnera",
+   "at": [
+    12.52796,
+    45.88914
+   ]
+  },
+  {
+   "title": "Chiesa dei Santi Giacomo e Nicolò (Brugnera)",
+   "comune": "Brugnera",
+   "at": [
+    12.52426,
+    45.90005
+   ]
+  },
+  {
+   "title": "Chiesa dei Santi Pietro e Paolo (Ghirano)",
+   "comune": "Prata di Pordenone",
+   "at": [
+    12.56558,
+    45.84224
+   ]
+  },
+  {
+   "title": "Chiesa di San Michele Arcangelo (Maron)",
+   "comune": "Brugnera",
+   "at": [
+    12.55646,
+    45.89574
+   ]
+  },
+  {
+   "title": "Chiesa di San Paolo Apostolo (Pasiano di Pordenone)",
+   "comune": "Pasiano di Pordenone",
+   "at": [
+    12.62503,
+    45.84949
+   ]
+  },
+  {
+   "title": "Chiesa di Santa Lucia (Prata di Pordenone)",
+   "comune": "Prata di Pordenone",
+   "at": [
+    12.59753,
+    45.8944
+   ]
+  },
+  {
+   "title": "Villaggio neolitico di Fagnigola",
+   "comune": "Azzano Decimo",
+   "at": [
+    12.67333,
+    45.85869
+   ]
+  },
+  {
+   "title": "Chiesa di San Leonardo in Sylvis",
+   "comune": "Pordenone",
+   "at": [
+    12.62997,
+    45.91322
+   ]
+  },
+  {
+   "title": "Chiesa di San Giorgio Martire (Chions)",
+   "comune": "Chions",
+   "at": [
+    12.71255,
+    45.84928
+   ]
+  },
+  {
+   "title": "Chiesa di San Pietro Apostolo (Azzano Decimo)",
+   "comune": "Azzano Decimo",
+   "at": [
+    12.71369,
+    45.88055
+   ]
+  },
+  {
+   "title": "Castello di Torrate",
+   "comune": "Chions",
+   "at": [
+    12.80252,
+    45.8876
+   ]
+  },
+  {
+   "title": "Chiesa di Santa Maria dei Battuti (San Vito al Tagliamento)",
+   "poi": "Antico Ospitale della Confraternita dei Battuti"
+  },
+  {
+   "title": "Chiesa di Santa Maria dei Battuti (San Vito al Tagliamento)",
+   "comune": "San Vito al Tagliamento",
+   "at": [
+    12.85768,
+    45.915
+   ]
+  },
+  {
+   "title": "Chiesa dei Santi Vito, Modesto e Crescenzia (San Vito al Tagliamento)",
+   "comune": "San Vito al Tagliamento",
+   "at": [
+    12.85723,
+    45.91529
+   ]
+  },
+  {
+   "title": "Santuario della Madonna di Rosa e Gesù Misericordioso",
+   "comune": "San Vito al Tagliamento",
+   "at": [
+    12.86983,
+    45.91951
+   ]
+  },
+  {
+   "title": "Chiesa di Santo Stefano (Rosa)",
+   "comune": "San Vito al Tagliamento",
+   "at": [
+    12.88421,
+    45.92539
+   ]
+  },
+  {
+   "title": "Duomo di Sacile",
+   "comune": "Sacile",
+   "at": [
+    12.50236,
+    45.95286
+   ]
+  },
+  {
+   "title": "Palazzo Ragazzoni",
+   "comune": "Sacile",
+   "at": [
+    12.5025,
+    45.95472
+   ]
+  },
+  {
+   "title": "Chiesa di San Lorenzo Martire (Sacile)",
+   "comune": "Sacile",
+   "at": [
+    12.50975,
+    45.93064
+   ]
+  },
+  {
+   "title": "Chiesa di San Tommaso Apostolo (Caneva)",
+   "comune": "Caneva",
+   "at": [
+    12.44842,
+    45.96919
+   ]
+  },
+  {
+   "title": "Castello di Caneva",
+   "poi": "Castello di Caneva"
+  },
+  {
+   "title": "Chiesa di Santa Maria Immacolata (Sarone)",
+   "comune": "Caneva",
+   "at": [
+    12.46343,
+    45.99383
+   ]
+  },
+  {
+   "title": "Chiesa di Santa Maria Assunta (Vigonovo di Fontanafredda)",
+   "comune": "Fontanafredda",
+   "at": [
+    12.54793,
+    45.99039
+   ]
+  },
+  {
+   "title": "Chiesa di San Giorgio (Fontanafredda)",
+   "comune": "Fontanafredda",
+   "at": [
+    12.57086,
+    45.97234
+   ]
+  },
+  {
+   "title": "Pieve di San Vigilio",
+   "comune": "Porcia",
+   "at": [
+    12.58648,
+    45.95754
+   ]
+  },
+  {
+   "title": "Chiesa dei Santi Martino e Vigilio",
+   "comune": "Porcia",
+   "at": [
+    12.60648,
+    45.94509
+   ]
+  },
+  {
+   "title": "Chiesa di San Giorgio Martire (Porcia)",
+   "comune": "Porcia",
+   "at": [
+    12.6157,
+    45.95674
+   ]
+  },
+  {
+   "title": "Villa Correr Dolfin",
+   "poi": "Villa Correr Dolfin"
+  },
+  {
+   "title": "Chiesa del Corpus Domini (Pordenone)",
+   "comune": "Pordenone",
+   "at": [
+    12.63543,
+    45.92572
+   ]
+  },
+  {
+   "title": "Chiesa dei Santi Ruperto e Leonardo",
+   "comune": "Pordenone",
+   "at": [
+    12.64225,
+    45.93387
+   ]
+  },
+  {
+   "title": "Chiesa di San Lorenzo Martire (Pordenone)",
+   "comune": "Pordenone",
+   "at": [
+    12.63656,
+    45.96611
+   ]
+  },
+  {
+   "title": "Archivio di Stato di Pordenone",
+   "comune": "Pordenone",
+   "at": [
+    12.65441,
+    45.96354
+   ]
+  },
+  {
+   "title": "Palazzo Comunale (Pordenone)",
+   "poi": "Loggia Municipale"
+  },
+  {
+   "title": "Museo Civico d'Arte di Pordenone",
+   "poi": "Museo Civico d'Arte"
+  },
+  {
+   "title": "Palazzo Ricchieri",
+   "poi": "Palazzo Ricchieri"
+  },
+  {
+   "title": "Duomo di Pordenone",
+   "poi": "Campanile di San Marco"
+  },
+  {
+   "title": "Duomo di Pordenone",
+   "comune": "Pordenone",
+   "at": [
+    12.66093,
+    45.95431
+   ]
+  },
+  {
+   "title": "Chiesa di San Giorgio (Pordenone)",
+   "comune": "Pordenone",
+   "at": [
+    12.65811,
+    45.9606
+   ]
+  },
+  {
+   "title": "Chiesa del Cristo (Pordenone)",
+   "comune": "Pordenone",
+   "at": [
+    12.6606,
+    45.9568
+   ]
+  },
+  {
+   "title": "Ex convento di San Francesco",
+   "poi": "Arena Chiostro Di San Francesco"
+  },
+  {
+   "title": "Ex convento di San Francesco",
+   "comune": "Pordenone",
+   "at": [
+    12.66129,
+    45.9558
+   ]
+  },
+  {
+   "title": "Chiesa della Santissima Trinità (Pordenone)",
+   "comune": "Pordenone",
+   "at": [
+    12.66301,
+    45.95186
+   ]
+  },
+  {
+   "title": "Teatro Verdi (Pordenone)",
+   "poi": "Teatro Verdi Pordenone"
+  },
+  {
+   "title": "Casa del Mutilato (Pordenone)",
+   "comune": "Pordenone",
+   "at": [
+    12.65991,
+    45.95911
+   ]
+  },
+  {
+   "title": "Convento dei Domenicani (Pordenone)",
+   "comune": "Pordenone",
+   "at": [
+    12.66051,
+    45.95853
+   ]
+  },
+  {
+   "title": "Casa dell'Ordine Nazionale Balilla",
+   "comune": "Pordenone",
+   "at": [
+    12.65802,
+    45.96477
+   ]
+  },
+  {
+   "title": "Villa Galvani",
+   "comune": "Pordenone",
+   "at": [
+    12.66612,
+    45.95694
+   ]
+  },
+  {
+   "title": "Museo diocesano di Concordia-Pordenone",
+   "poi": "Museo Diocesano di Arte Sacra"
+  },
+  {
+   "title": "Chiesa di Sant'Ulderico (Pordenone)",
+   "comune": "Pordenone",
+   "at": [
+    12.67529,
+    45.9335
+   ]
+  },
+  {
+   "title": "Biblioteca del Seminario diocesano di Concordia-Pordenone",
+   "poi": "Biblioteca del Seminario diocesano di Concordia - Pordenone"
+  },
+  {
+   "title": "Biblioteca del Seminario diocesano di Concordia-Pordenone",
+   "poi": "Biblioteca del Seminario Diocesano di Pordenone"
+  },
+  {
+   "title": "Chiesa dei Santi Ilario e Taziano (Pordenone)",
+   "comune": "Pordenone",
+   "at": [
+    12.68137,
+    45.96763
+   ]
+  },
+  {
+   "title": "Castello di Torre",
+   "poi": "Museo Archeologico del Friuli Occidentale"
+  },
+  {
+   "title": "Castello di Torre",
+   "comune": "Pordenone",
+   "at": [
+    12.68243,
+    45.96831
+   ]
+  },
+  {
+   "title": "Chiesa di San Bartolomeo Apostolo (Roveredo in Piano)",
+   "comune": "Roveredo in Piano",
+   "at": [
+    12.6207,
+    46.01091
+   ]
+  },
+  {
+   "title": "Chiesa di San Nicolò Vescovo (Fiume Veneto)",
+   "comune": "Fiume Veneto",
+   "at": [
+    12.73275,
+    45.928
+   ]
+  },
+  {
+   "title": "Duomo di Santa Maria Maggiore (Cordenons)",
+   "comune": "Cordenons",
+   "at": [
+    12.70595,
+    45.98849
+   ]
+  },
+  {
+   "title": "Chiesa di San Martino Vescovo (Zoppola)",
+   "comune": "Zoppola",
+   "at": [
+    12.77189,
+    45.96633
+   ]
+  },
+  {
+   "title": "Stazione di San Giovanni di Casarsa",
+   "poi": "Stazione di San Giovanni di Casarsa"
+  },
+  {
+   "title": "Chiesa di San Giovanni di Casarsa",
+   "comune": "Casarsa della Delizia",
+   "at": [
+    12.83792,
+    45.94238
+   ]
+  },
+  {
+   "title": "Chiesa di San Lorenzo Martire (Orcenico Superiore)",
+   "comune": "Zoppola",
+   "at": [
+    12.81442,
+    45.96628
+   ]
+  },
+  {
+   "title": "Chiesa della Santa Croce e Beata Vergine del Rosario",
+   "comune": "Casarsa della Delizia",
+   "at": [
+    12.84272,
+    45.95694
+   ]
+  },
+  {
+   "title": "Villa Sile",
+   "comune": "Casarsa della Delizia",
+   "at": [
+    12.85,
+    45.95
+   ]
+  },
+  {
+   "title": "Sito palafitticolo e naturalistico Palù di Livenza",
+   "poi": "Palù di Livenza"
+  },
+  {
+   "title": "Castello di Polcenigo",
+   "comune": "Polcenigo",
+   "at": [
+    12.49998,
+    46.03141
+   ]
+  },
+  {
+   "title": "Sorgente del Gorgazzo",
+   "poi": "Gorgazzo"
+  },
+  {
+   "title": "Palazzo Fullini-Zaia",
+   "comune": "Polcenigo",
+   "at": [
+    12.50174,
+    46.03098
+   ]
+  },
+  {
+   "title": "Chiesa di San Giacomo Apostolo (Polcenigo)",
+   "comune": "Polcenigo",
+   "at": [
+    12.50171,
+    46.03264
+   ]
+  },
+  {
+   "title": "Chiesa di Sant'Andrea Apostolo (Budoia)",
+   "comune": "Budoia",
+   "at": [
+    12.53318,
+    46.04347
+   ]
+  },
+  {
+   "title": "Chiesa di Santa Maria Maggiore (Dardago)",
+   "comune": "Budoia",
+   "at": [
+    12.53507,
+    46.0536
+   ]
+  },
+  {
+   "title": "Chiesa delle Sante Maria e Giuliana",
+   "comune": "Aviano",
+   "at": [
+    12.5618,
+    46.04883
+   ]
+  },
+  {
+   "title": "Chiesa di Santa Maria Maddalena (Aviano)",
+   "comune": "Aviano",
+   "at": [
+    12.57379,
+    46.05916
+   ]
+  },
+  {
+   "title": "Duomo di San Zenone",
+   "comune": "Aviano",
+   "at": [
+    12.58922,
+    46.0682
+   ]
+  },
+  {
+   "title": "Chiesa di San Quirino (San Quirino)",
+   "comune": "San Quirino",
+   "at": [
+    12.67994,
+    46.03651
+   ]
+  },
+  {
+   "title": "Villa Galvani",
+   "poi": "Palazzo del Fumetto"
+  },
+  {
+   "title": "Villa Galvani",
+   "poi": "Paff! International Museum Of Comic Art"
+  },
+  {
+   "title": "Villa Galvani",
+   "poi": "PArCo  -  Galleria D'arte Moderna E Contemporanea Armando Pizzinato"
+  },
+  {
+   "title": "Giornate del cinema muto",
+   "poi": "Le Giornate Del Cinema Muto"
+  },
+  {
+   "title": "Fazioli",
+   "poi": "Fazioli Concert Hall"
+  }
+ ]
+}

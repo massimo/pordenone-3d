@@ -17,7 +17,7 @@ ml.setWorkerUrl(workerUrl)
 ml.addProtocol('pmtiles', new Protocol().tile)
 const wide = () => innerWidth >= 760
 const store = (k, d) => { try { return JSON.parse(localStorage[k]) } catch { return d } }
-const S = { dark: store('dark', matchMedia('(prefers-color-scheme:dark)').matches), on: new Set(store('on', ['events', 'bus', 'culture'])), tab: 'events', range: 'month', kind: '', view: null, follow: null, line: null, mine: store('mine', []), saved: store('saved', []), from: null, to: null, pick: null, cal: null }
+const S = { dark: store('dark', matchMedia('(prefers-color-scheme:dark)').matches), on: new Set(store('on', ['events', 'bus', 'culture'])), tab: 'events', range: 'month', kind: '', view: null, follow: null, line: null, mine: store('mine', []), saved: store('saved', []), from: null, to: null, pick: null, cal: null, ph: null, phDays: null }
 const applyTheme = () => { document.documentElement.dataset.theme = S.dark ? 'dark' : 'light' }
 applyTheme(); setLang(lang)
 const HOME = { center: [12.6606, 45.9556], zoom: 15.6, pitch: 60, bearing: -22 }
@@ -39,6 +39,19 @@ const ready = {
   events: json('/data/events.json').then(d => { events = d.events.map(e => ({ ...e, v: VENUES[e.venue] || (e.venueName ? [e.venueName, e.lon, e.lat] : null) })); S.eventsAt = d.updated }),
   bus: Promise.all(['stops', 'timetable', 'shapes'].map(f => json(`/data/${f}.json`))).then(a => { tr = new Transit(...a) }),
 }
+let farm = null
+json('/data/pharmacies.json').then(d => { farm = d; drawFarm(); if (S.tab === 'farm') render(true) }).catch(() => { farm = false; if (S.tab === 'farm') render(true) })
+// Wikipedia: adds a summary and photo to culture places, and puts on the map the landmarks that only Wikipedia lists.
+ready.pois.then(() => json('/data/wiki.json')).then(d => {
+  const by = new Map(); for (const p of P) if (p.k === 'culture') (by.get(p.n) || by.set(p.n, []).get(p.n)).push(p)
+  for (const w of d.places) if (w.poi) by.get(w.poi)?.forEach(p => { p.wiki = w }); else P.push({ i: P.length, n: w.n, k: 'culture', lon: w.at[0], lat: w.at[1], town: w.c, wiki: w })
+  drawPois(); if (S.view?.poi != null) render(true)
+}).catch(() => {})
+function wikiBox(w, name) {
+  if (!w) return ''
+  const en = lang === 'en' && w.en, [title, text] = en || [w.t, w.x], m = w.img, url = `https://${en ? 'en' : 'it'}.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}`
+  return `<article class="wiki">${m ? `<figure><img src="${esc(safeUrl(m.u))}" width="${+m.w}" height="${+m.h}" alt="${esc(title)}" loading="lazy" decoding="async" onerror="this.parentNode.remove()"><figcaption><a href="${esc(safeUrl(m.p))}" target="_blank" rel="noopener">${t('photo')}: ${esc([m.a, m.l].filter(Boolean).join(', '))}</a></figcaption></figure>` : ''}${norm(title.replace(/ \(.*/, '')) === norm(name) ? '' : `<h2>${esc(title)}</h2>`}<p${en || lang === 'it' ? '' : ' lang="it"'}>${esc(text)}</p><p class="soft small">${t('fromWiki')}, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a></p><a class="btn" href="${esc(url)}" target="_blank" rel="noopener">${icon('external-link')}${t('readWiki')}</a></article>`
+}
 let addr = null, addrWait
 /** The address list is only fetched when someone searches. */
 const loadAddr = () => addrWait ||= json('/data/addresses.json').then(d => { addr = new Addresses(d); if (!$('#results').hidden) search() }).catch(() => { addrWait = null })
@@ -51,7 +64,7 @@ async function overlays() {
   for (const [id, im] of await images) if (!map.hasImage(id)) map.addImage(id, im, { pixelRatio: 2 })
   const c = S.dark ? { ink: '#e4f0ec', halo: '#10211f' } : { ink: '#26413d', halo: '#ffffff' }
   const src = id => map.getSource(id) || map.addSource(id, { type: 'geojson', data: fc([]) })
-  ;['line', 'stops', 'pois', 'events', 'mine', 'busbox', 'bus', 'sel'].forEach(src)
+  ;['line', 'stops', 'pois', 'events', 'mine', 'busbox', 'bus', 'sel', 'farm'].forEach(src)
   const add = l => map.getLayer(l.id) || map.addLayer(l)
   const txt = { 'text-font': ['FigBold'], 'text-size': 12.5, 'text-max-width': 9, 'text-optional': true, 'text-anchor': 'top' }
   const tp = { 'text-color': c.ink, 'text-halo-color': c.halo, 'text-halo-width': 1.6 }
@@ -61,11 +74,12 @@ async function overlays() {
   add({ id: 'pois', type: 'symbol', source: 'pois', minzoom: 11.5, layout: { 'icon-image': ['concat', 'c-', ['get', 'k']], 'icon-size': ['interpolate', ['linear'], ['zoom'], 12, .62, 16, 1], 'icon-padding': 3, 'symbol-sort-key': ['get', 's'], 'text-field': ['step', ['zoom'], '', 14.6, ['get', 'n']], ...txt, 'text-offset': [0, 1.3] }, paint: tp })
   add({ id: 'mine', type: 'symbol', source: 'mine', layout: { 'icon-image': ['concat', 'u-', ['get', 'c']], 'icon-anchor': 'bottom', 'icon-allow-overlap': true, 'text-field': ['get', 'n'], ...txt, 'text-offset': [0, .2] }, paint: tp })
   add({ id: 'events', type: 'symbol', source: 'events', layout: { 'icon-image': ['concat', 'e-', ['get', 'k']], 'icon-anchor': 'bottom', 'icon-allow-overlap': ['step', ['zoom'], false, 14, true], 'icon-size': ['interpolate', ['linear'], ['zoom'], 11, .7, 16, 1], 'symbol-sort-key': ['-', 0, ['get', 'x']], 'text-field': ['step', ['zoom'], '', 13.5, ['get', 'n']], ...txt, 'text-offset': [0, .2] }, paint: tp })
+  add({ id: 'farm', type: 'symbol', source: 'farm', layout: { 'icon-image': ['concat', 'f-', ['get', 'd']], 'icon-anchor': 'bottom', 'icon-allow-overlap': true, 'text-field': ['get', 'n'], ...txt, 'text-offset': [0, .2] }, paint: tp })
   add({ id: 'bus', type: 'symbol', source: 'bus', layout: { 'icon-image': ['get', 'im'], 'icon-anchor': 'bottom', 'icon-offset': [0, -12], 'icon-allow-overlap': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 10, .62, 15, 1], 'symbol-sort-key': ['get', 'l'] }, paint: { 'icon-opacity': ['case', ['==', ['get', 'l'], 1], 1, .88] } })
   add({ id: 'sel', type: 'circle', source: 'sel', paint: { 'circle-radius': 24, 'circle-color': '#0000', 'circle-stroke-width': 3, 'circle-stroke-color': '#e0452f' } })
   paintAll()
 }
-const paintAll = () => { drawPois(); drawEvents(); drawStops(); drawMine(); drawLine(); drawBuses() }
+const paintAll = () => { drawPois(); drawEvents(); drawStops(); drawMine(); drawLine(); drawBuses(); drawFarm() }
 const vis = (l, v) => map.getLayer(l) && map.setLayoutProperty(l, 'visibility', v ? 'visible' : 'none')
 function drawPois() { setSrc('pois', fc(P.filter(p => S.on.has(p.k)).map(p => pt(p.lon, p.lat, { i: p.i, n: p.n, k: p.k, s: p.k === 'culture' ? 0 : p.k === 'parking' ? 2 : 1 })))) }
 function drawStops() {
@@ -125,7 +139,7 @@ function picker() {
 function eventsTab() {
   const d = spans()[0], l = listEvents(), run = l.filter(e => e.start < d && !e.dates), up = l.filter(e => e.start >= d || e.dates).sort((a, b) => nextDate(a, d) < nextDate(b, d) ? -1 : 1), cu = S.range === 'custom'
   const list = x => x.map(e => evRow(e, d)).join('')
-  return `<div class="seg"><button data-dates aria-pressed="${cu}" aria-expanded="${!!S.pick}">${icon('calendar-range')}${esc(cu ? rangeTxt() : t('dates'))}</button>${['today', 'weekend', 'month', 'all'].map(r => `<button data-range="${r}" aria-pressed="${S.range === r}">${t(r)}</button>`).join('')}</div>${S.pick ? picker() : ''}
+  return `<div class="seg"><button data-dates aria-pressed="${cu}" aria-expanded="${!!S.pick}">${icon('calendar-range')}${esc(cu ? rangeTxt() : t('dates'))}</button>${['today', 'weekend', 'month', 'all'].map(r => `<button data-range="${r}" aria-pressed="${S.range === r}">${t(r)}</button>`).join('')}</div>${S.pick ? picker() : cu ? `<button class="row tofarm" data-tofarm><span class="dot" style="--c:#1f8a4c">${icon('pill')}</span><span><b>${t('farmDates')}</b><small>${esc(rangeTxt())}</small></span>${icon('chevron-right')}</button>` : ''}
   <div class="seg">${['', ...Object.keys(EV)].filter(k => !k || events.some(e => e.cat === k)).map(k => `<button data-kind="${k}" aria-pressed="${S.kind === k}">${t(k || 'all')}</button>`).join('')}</div>
   ${up.length ? `<h2>${t('coming')}</h2>${list(up.slice(0, 200))}` : ''}${run.length ? `<h2>${t('running')}</h2>${list(run)}` : ''}${l.length ? '' : `<p class="soft">${t('noEvents')}</p>`}
   <p class="soft small">${t('source')}: <a href="https://pordenonecityexperience.com/it/events" target="_blank" rel="noopener">Pordenone City Experience</a>, ${esc(fmtDay(S.eventsAt || d, { day: 'numeric', month: 'long' }))}</p>`
@@ -212,6 +226,42 @@ const stopRow = (s, x = '') => `<button class="row" data-stop="${s.i}"><span cla
 const headX = (title, sub) => `<div class="head"><div><h1>${title}</h1>${sub ? `<p class="soft">${sub}</p>` : ''}</div><button class="x" data-close aria-label="${t('back')}">${icon('x')}</button></div>`
 const dirBtn = (lon, lat) => `<a class="btn p" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}">${icon('route')}${t('route')}</a>`
 
+// ---------------------------------------------------------------- pharmacies on duty
+// A duty runs from 8:30 to 8:30, so before 8:30 the pharmacy on duty is still yesterday's.
+const dutyDay = () => { const n = rome(); return n.min < 510 ? addDays(n.date, -1) : n.date }
+const farmDay = () => S.ph || dutyDay()
+function onDuty(d) {
+  const l = farm.duty.filter(([, a, b]) => d >= a && d < b).map(([i, , , night]) => ({ i, night, ...farm.list[i] }))
+  const far = f => f.c === 'Pordenone' ? 0 : f.at ? dist(f.at[0], f.at[1], 12.6601, 45.9564) : 9e9
+  l.sort((a, b) => far(a) - far(b) || a.c.localeCompare(b.c))
+  const x = farm.extra.filter(r => r[1] === d && r[2].length && !l.some(f => f.i === r[0])).map(([i, , h]) => ({ i, h, ...farm.list[i] })).sort((a, b) => far(a) - far(b))
+  return { night: l.filter(f => f.at && f.night), day: l.filter(f => f.at && !f.night), extra: x, away: l.filter(f => !f.at), any: l.length }
+}
+function drawFarm() {
+  if (!farm) return; const i = S.view?.farm, d = farmDay(), on = S.tab === 'farm' && !S.view || i != null ? onDuty(d) : null, l = on ? [...on.night, ...on.day, ...on.extra.filter(f => f.at)] : []
+  if (i != null && farm.list[i].at && !l.some(f => f.i === i)) l.push({ i, ...farm.list[i] })
+  setSrc('farm', fc(l.map(f => pt(f.at[0], f.at[1], { i: f.i, n: f.n, d: f.night ? 1 : 0 }))))
+}
+const dutyTxt = d => d === dutyDay() ? t(d === rome().date ? 'today' : 'tonight') : dayFull(d)
+const telBtn = f => f.t[0] ? `<a class="sv" href="tel:${esc(f.t[0].replace(/[^\d+]/g, ''))}" aria-label="${t('call')} ${esc(f.n)}">${icon('phone')}</a>` : ''
+const farmRow = f => `<div class="evr"><button class="row" data-farm="${f.i}"><span class="dot" style="--c:#1f8a4c">${icon('pill')}</span><span><b>${esc(f.n)}</b><small>${esc(f.c)} · ${esc(f.a)}${f.h ? ` · ${f.h.map(esc).join(', ')}` : ''}</small></span></button>${telBtn(f)}</div>`
+function farmTab() {
+  if (!farm) return `<p class="note">${farm === false ? t('farmErr') : '…'}</p>`
+  const d = farmDay(), d0 = dutyDay(), [a, b] = S.phDays || [d0, addDays(d0, 13)], days = Array.from({ length: Math.min(dayDiff(b, a) + 1, 31) }, (_, i) => addDays(a, i)); if (!days.includes(d)) days.unshift(d); if (!days.includes(d0)) days.unshift(d0)
+  const on = onDuty(d), last = addDays(farm.to, -1), part = (k, l) => l.length ? `<h2>${t(k)}</h2>${l.map(farmRow).join('')}` : ''
+  return `<div class="seg" id="ph-days">${days.map(x => `<button data-ph="${x}" aria-pressed="${x === d}">${esc(dutyTxt(x))}</button>`).join('')}<label class="dayp">${icon('calendar-range')}${t('otherDay')}<input type="date" id="ph-day" min="${farm.from > d0 ? farm.from : d0}" value="${d}"></label></div>
+  ${on.any ? part('nightD', on.night) + part('dayD', on.day) : `<p class="note">${t('farmNone')} ${esc(dayFull(last))}.</p>`}${part('extraD', on.extra)}${part('farD', on.away)}
+  <p class="soft small">${t('farmInfo')}</p><p class="soft small">${t('source')}: <a href="https://www.farmaciecomunalifvg.it/turni/TURNISETTIMANE.PDF" target="_blank" rel="noopener">${t('rota')}, Farmacie Comunali FVG</a>, ${esc(fmtDay(farm.updated, { day: 'numeric', month: 'long' }))}</p>`
+}
+function farmCard(i) {
+  const f = farm.list[i], d0 = dutyDay(), ds = farm.duty.filter(r => r[0] === i && r[2] > d0), now = ds.find(r => r[1] <= d0)
+  const q = f.at ? `${f.at[1]},${f.at[0]}` : encodeURIComponent(`${f.n}, ${f.a}, ${f.c}`)
+  return headX(esc(f.n), esc(`${f.a}, ${f.c}`)) + (now ? `<p><span class="tag live">${t('onDuty')} ${t('until8')} ${esc(dayFull(now[2]))}</span> <span class="tag">${t(now[3] ? 'nightD' : 'dayD')}</span></p>` : '') + `<div class="acts"><a class="btn p" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${q}">${icon('route')}${t('route')}</a>${f.t.map(n => `<a class="btn" href="tel:${esc(n.replace(/[^\d+]/g, ''))}">${icon('phone')}${esc(n)}</a>`).join('')}</div>
+  <h2>${t('dutyDays')}</h2>${ds.slice(0, 8).map(r => `<p>${esc(r[2] === addDays(r[1], 1) ? dayFull(r[1]) : `${dayFull(r[1])} – ${dayFull(r[2])}`)} <span class="soft">· ${t(r[3] ? 'nightD' : 'dayD')}</span></p>`).join('') || `<p class="soft">${t('noDuty')} ${esc(dayFull(farm.to))}.</p>`}<p class="soft small">${t('farmInfo')}</p>`
+}
+const openFarm = i => open({ farm: i }, farm.list[i].at)
+const toFarm = range => { if (S.view) close(); S.tab = 'farm'; S.form = null; const d0 = dutyDay(); S.phDays = range ? [range[0] > d0 ? range[0] : d0, range[1] > d0 ? range[1] : d0] : null; S.ph = S.phDays ? S.phDays[0] : null; render(); drawFarm(); if (sheetS === 'peek' && !wide()) sheet('half') }
+
 // ---------------------------------------------------------------- panel
 const V = {
   stop(i) {
@@ -234,10 +284,11 @@ const V = {
     return `<div class="head">${lineBtn(rs[0])}<div><h1>${esc(rs[0].name)}</h1></div><button class="x" data-close aria-label="${t('back')}">${icon('x')}</button></div>` + (n.map(b => `<button class="row" data-bus="${esc(b.id)}"><span class="dot" style="--c:${rs[0].color}">${icon('bus')}</span><span><b>${esc(b.trip?.head || '')}</b><small>${esc(b.next?.name || '')}</small></span><span class="tag ${b.live ? 'live' : ''}">${t(b.live ? 'live' : 'sched')}</span></button>`).join('') || serviceNote(no))
   },
   ev: evCard,
+  farm: farmCard,
   venue(v) { const l = listEvents().filter(e => e.v?.[0] === v); return headX(esc(v), '') + `<div class="acts">${dirBtn(l[0]?.v[1], l[0]?.v[2])}</div>` + l.map(e => evRow(e)).join('') },
   poi(i) {
     const p = P[i]
-    return headX(esc(p.n), esc([p.addr, p.town].filter(Boolean).join(', '))) + `<p><span class="tag" >${icon(CATS[p.k][0])}${t(p.k)}</span></p><div class="acts">${dirBtn(p.lon, p.lat)}${p.tel ? `<a class="btn" href="tel:${esc(p.tel)}">${icon('phone')}${t('call')}</a>` : ''}${safeUrl(p.web) ? `<a class="btn" target="_blank" rel="noopener" href="${esc(p.web)}">${icon('external-link')}${t('site')}</a>` : ''}</div>`
+    return headX(esc(p.n), esc([p.addr, p.town].filter(Boolean).join(', '))) + `<p><span class="tag" >${icon(CATS[p.k][0])}${t(p.k)}</span></p><div class="acts">${dirBtn(p.lon, p.lat)}${p.tel ? `<a class="btn" href="tel:${esc(p.tel)}">${icon('phone')}${t('call')}</a>` : ''}${safeUrl(p.web) ? `<a class="btn" target="_blank" rel="noopener" href="${esc(p.web)}">${icon('external-link')}${t('site')}</a>` : ''}</div>` + wikiBox(p.wiki, p.n)
   },
   addr(a) {
     const near = tr ? tr.stops.filter(s => s.inside && s.routes.length).map(s => [dist(s.lon, s.lat, a.lon, a.lat), s]).sort((x, y) => x[0] - y[0]).filter(x => x[0] < 1500).slice(0, 3) : []
@@ -260,9 +311,9 @@ function render(keep) {
   const b = $('#body'), y = b.scrollTop; $('#tabs').hidden = !!S.view
   if (keep && b.contains(document.activeElement) && document.activeElement.matches('input')) return
   if (S.view) { const [k, v] = Object.entries(S.view)[0]; b.innerHTML = V[k](v) }
-  else b.innerHTML = { events: eventsTab, bus: busTab, mine: mineTab }[S.tab]()
+  else b.innerHTML = { events: eventsTab, bus: busTab, farm: farmTab, mine: mineTab }[S.tab]()
   b.scrollTop = keep ? y : 0
-  $('#tabs').innerHTML = [['events'], ['bus'], ['mine']].map(([k]) => `<button role="tab" data-tab="${k}" aria-selected="${S.tab === k}">${t(k)}</button>`).join('')
+  $('#tabs').innerHTML = [['events'], ['bus'], ['farm'], ['mine']].map(([k]) => `<button role="tab" data-tab="${k}" aria-selected="${S.tab === k}">${t(k)}</button>`).join('')
 }
 const pad = () => wide() ? { left: 400, top: 60, bottom: 0, right: 0 } : { top: 110, bottom: Math.min(sheetH(), innerHeight * .55), left: 0, right: 0 }
 const fly = (lon, lat, zoom = 16.6) => map.flyTo({ center: [lon, lat], zoom: Math.max(map.getZoom(), zoom), padding: pad(), duration: 1400 })
@@ -272,11 +323,11 @@ function open(view, at, zoom) {
   const k = Object.keys(view)[0], v = view[k]
   if (k === 'line') { S.line = v; S.lineShapes = tr.routeShapes(v); S.lineColor = tr.routes.find(r => r.no === v).color } else if (k === 'bus') { const b = B.list.find(x => x.id === v); S.line = null; S.lineShapes = b?.trip ? [b.trip.sh] : []; S.lineColor = b?.route.color } else { S.line = null; S.lineShapes = null }
   if (k === 'line' || k === 'bus' || k === 'stop') toggle('bus', true)
-  drawEvents(); drawLine(); drawStops(); drawBuses(); setSrc('sel', fc(at && k !== 'bus' ? [pt(...at, {})] : []))
+  drawEvents(); drawFarm(); drawLine(); drawStops(); drawBuses(); setSrc('sel', fc(at && k !== 'bus' ? [pt(...at, {})] : []))
   sheet(sheetS === 'full' ? 'half' : sheetS === 'peek' ? 'half' : sheetS); render()
   if (at) fly(...at, zoom)
 }
-function close() { S.view = S.line = S.lineShapes = S.follow = null; drawLine(); drawStops(); drawBuses(); setSrc('sel', fc([])); render(); if (S.back?.tab === S.tab) $('#body').scrollTop = S.back.y; S.back = null }
+function close() { S.view = S.line = S.lineShapes = S.follow = null; drawFarm(); drawLine(); drawStops(); drawBuses(); setSrc('sel', fc([])); render(); if (S.back?.tab === S.tab) $('#body').scrollTop = S.back.y; S.back = null }
 const openEv = id => { const e = evById(id); if (!e) return; toggle('events', true); open({ ev: id }, e.v?.[1] ? [e.v[1], e.v[2]] : null) }
 const openStop = i => open({ stop: i }, [tr.stops[i].lon, tr.stops[i].lat])
 const openBus = id => { const b = B.list.find(x => x.id === id); open({ bus: id }, b && [b.p?.lon ?? b.lon, b.p?.lat ?? b.lat], 16) }
@@ -287,8 +338,11 @@ const openMy = i => open({ my: i }, [S.mine[i].lon, S.mine[i].lat])
 
 $('#sheet').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset
-  if (d.tab) { S.tab = d.tab; S.form = null; render(); if (sheetS === 'peek') sheet('half') }
+  if (d.tab) { S.tab = d.tab; S.form = null; S.ph = S.phDays = null; render(); drawFarm(); if (sheetS === 'peek') sheet('half') }
   else if (d.save) toggleSave(d.save)
+  else if ('tofarm' in d) toFarm([S.from, S.to || S.from])
+  else if (d.ph) { const x = $('#ph-days').scrollLeft; S.ph = d.ph; render(); $('#ph-days').scrollLeft = x; drawFarm() }
+  else if (d.farm) openFarm(+d.farm)
   else if (d.range) { S.range = d.range; S.pick = null; render(); drawEvents() }
   else if ('dates' in d) { S.pick = S.pick ? null : { m: (S.from || rome().date).slice(0, 7), a: S.range === 'custom' ? S.from : null, b: S.range === 'custom' ? S.to : null }; if (S.pick && !wide()) sheet('full'); render(true) }
   else if (d.month) { const [y, m] = S.pick.m.split('-').map(Number); S.pick.m = new Date(Date.UTC(y, m - 1 + +d.month, 1)).toISOString().slice(0, 7); render(true) }
@@ -316,7 +370,7 @@ function addPoint(p, quiet) {
 }
 $('#sheet').addEventListener('submit', e => { e.preventDefault(); const n = v => v.trim().replace(',', '.'); const i = addPoint({ lat: n($('#a-lat').value), lon: n($('#a-lon').value), name: $('#a-name').value.trim(), color: $('#add').col.value }); if (i >= 0) { S.form = null; openMy(i); toast(t('added')) } })
 $('#sheet').addEventListener('paste', e => { if (!/^a-l/.test(e.target.id)) return; const m = e.clipboardData.getData('text').match(/(-?\d+\.\d+)[,;\s]+(-?\d+\.\d+)/); if (m) { e.preventDefault(); $('#a-lat').value = m[1]; $('#a-lon').value = m[2] } })
-$('#sheet').addEventListener('change', async e => { if (e.target.id === 'c-day') { const i = e.target; if (i.value && i.checkValidity()) S.cal.day = i.value; i.blur(); return render(true) } if (e.target.id !== 'file') return; let l = []; try { l = parsePoints(await e.target.files[0].text()) } catch {} const i = l.map(p => addPoint(p, true)).filter(i => i >= 0); toast(i.length ? `${i.length} ${t('imported')}` : t('importBad')); render(); if (i.length) fly(S.mine[i[0]].lon, S.mine[i[0]].lat, 14) })
+$('#sheet').addEventListener('change', async e => { if (e.target.id === 'ph-day') { const i = e.target; if (i.value && i.checkValidity()) S.ph = i.value; i.blur(); render(); drawFarm(); return } if (e.target.id === 'c-day') { const i = e.target; if (i.value && i.checkValidity()) S.cal.day = i.value; i.blur(); return render(true) } if (e.target.id !== 'file') return; let l = []; try { l = parsePoints(await e.target.files[0].text()) } catch {} const i = l.map(p => addPoint(p, true)).filter(i => i >= 0); toast(i.length ? `${i.length} ${t('imported')}` : t('importBad')); render(); if (i.length) fly(S.mine[i[0]].lon, S.mine[i[0]].lat, 14) })
 /** Plot things from code: mappa.add({lat, lon, name, color}) */
 window.mappa = { map, add: p => addPoint(p), get points() { return structuredClone(S.mine) }, clear() { S.mine = []; saveMine() } }
 function newAt(lng) { S.view = null; S.tab = 'mine'; S.form = { lat: lng.lat.toFixed(5), lon: lng.lng.toFixed(5) }; setSrc('sel', fc([pt(lng.lng, lng.lat, {})])); render(); sheet('half') }
@@ -362,6 +416,7 @@ function search() {
     const m = q.match(/^(-?\d+\.\d+)[,;\s]+(-?\d+\.\d+)$/); if (m && validCoord(+m[1], +m[2])) a.push({ k: -9, n: `${m[1]}, ${m[2]}`, s: t('add'), i: 'plus', c: '#0f7a80', go: () => { const g = new ml.LngLat(+m[2], +m[1]); fly(g.lng, g.lat); newAt(g) } })
     towns.forEach(x => push(x.n, { w: -.5, s: t('comuni'), i: 'map-pin', c: '#0f7a80', go: () => fly(...x.c, 14.6) }))
     if (tr) [...new Set(tr.routes.map(r => r.no))].forEach(no => norm(no) === q && a.push({ k: -1, n: `${t('lines')} ${no}`, s: tr.routes.find(r => r.no === no).name, i: 'bus', c: CATS.bus[1], go: () => open({ line: no }) }))
+    if (q.length > 3 && ['farmacie di turno', 'farmacia di turno', 'pharmacy on duty', 'pharmacies on duty'].some(x => x.startsWith(q) || x.includes(q))) a.push({ k: -3, n: t('farmT'), s: dutyTxt(dutyDay()), i: 'pill', c: '#1f8a4c', go: () => toFarm() })
     events.filter(e => e.end >= rome().date).forEach(e => push(e.title, { s: when(e), i: EV[e.cat], c: CATS.events[1], go: () => openEv(e.id) }))
     P.forEach(p => push(p.n, { w: .2, s: [t(p.k), p.town].join(' · '), i: CATS[p.k][0], c: CATS[p.k][1], go: () => openPoi(p.i) }))
     tr?.stops.filter(s => s.inside && s.routes.length).forEach(s => push(s.name, { w: .3, s: t('bus'), i: 'bus', c: CATS.bus[1], go: () => openStop(s.i) }))
@@ -377,12 +432,12 @@ addEventListener('pointerdown', e => { if (!e.target.closest('#top')) { $('#resu
 addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('#results').hidden) { $('#results').hidden = true; $('#q').blur() } else if (S.view) close() } })
 
 // ---------------------------------------------------------------- map interaction
-const HIT = ['bus', 'busbox', 'events', 'mine', 'pois', 'stops']
+const HIT = ['farm', 'bus', 'busbox', 'events', 'mine', 'pois', 'stops']
 const pick = p => { const l = HIT.filter(x => map.getLayer(x)); const f = map.queryRenderedFeatures([[p.x - 8, p.y - 8], [p.x + 8, p.y + 8]], { layers: l }); return l.map(x => f.find(y => y.layer.id === x)).find(Boolean) }
 map.on('click', e => {
   const f = pick(e.point); if (!f) { if (S.view) close(); return } const p = f.properties
   if (f.layer.id === 'events') { const l = listEvents().filter(x => x.v?.[0] === p.v); l.length === 1 ? openEv(l[0].id) : open({ venue: p.v }, f.geometry.coordinates) }
-  else ({ bus: () => openBus(p.id), busbox: () => openBus(p.id), mine: () => openMy(p.i), pois: () => openPoi(p.i), stops: () => openStop(p.i) })[f.layer.id]()
+  else ({ farm: () => openFarm(p.i), bus: () => openBus(p.id), busbox: () => openBus(p.id), mine: () => openMy(p.i), pois: () => openPoi(p.i), stops: () => openStop(p.i) })[f.layer.id]()
 })
 map.on('contextmenu', e => newAt(e.lngLat))
 let hold; const cancel = () => clearTimeout(hold)

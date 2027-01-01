@@ -35,6 +35,14 @@ Saved events live in the visitor's browser. `api/ics.js` serves a calendar file 
 
 `public/data/addresses.json` holds streets, house numbers and localities from OpenStreetMap for the 20 comuni, within the area the map covers (© OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/)). The search runs in the browser (`src/address.js`). The GitHub Action refreshes the file on the first day of each month with `scripts/update-addresses.mjs`, through the Overpass API.
 
+## Pharmacies on duty
+
+`scripts/update-pharmacies.mjs` runs daily. It downloads the [duty rota and extra openings](https://www.farmaciecomunalifvg.it/) PDFs, reads them with `data-pipeline/read_pharmacies.py` (needs `pdfplumber`) and writes `public/data/pharmacies.json`. If the layout changes, it keeps the old file and the job fails. The rota covers one year, so a new PDF is needed every January.
+
+## Wikipedia
+
+`data-pipeline/wiki-places.json` says which article belongs to which place, checked by hand. `scripts/update-wikipedia.mjs` runs weekly and writes summaries (CC BY-SA 4.0) and photos (each with its own licence and author) to `public/data/wiki.json`.
+
 ## Rebuild the map
 
     pip install pyarrow shapely tippecanoe

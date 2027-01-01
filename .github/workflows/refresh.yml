@@ -23,6 +23,15 @@ jobs:
             mkdir /tmp/gtfs && unzip -q /tmp/gtfs.zip -d /tmp/gtfs
             python3 data-pipeline/build_gtfs.py /tmp/gtfs public/data
           fi
+      - name: Pharmacies on duty
+        if: always()
+        run: pip install -q pdfplumber && node scripts/update-pharmacies.mjs
+      - name: Wikipedia summaries (Mondays, or when run by hand)
+        if: always()
+        run: |
+          if [ "$(date +%u)" = 1 ] || [ "${{ github.event_name }}" = workflow_dispatch ]; then
+            node scripts/update-wikipedia.mjs
+          fi
       - name: Addresses from OpenStreetMap (first day of the month, or when run by hand)
         if: always()
         run: |

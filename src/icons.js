@@ -1,4 +1,4 @@
-const R = import.meta.glob('/node_modules/lucide-static/icons/{search,bus,calendar-days,landmark,utensils,coffee,bed-double,circle-parking,heart-pulse,trees,dumbbell,shopping-bag,info,map-pin,plus,locate-fixed,layers,sun,moon,x,chevron-left,box,train-front,music,drama,palette,book-open,baby,store,flag,clapperboard,trophy,trash-2,share-2,external-link,route,phone,upload,crosshair,bookmark,bookmark-check,calendar-plus,calendar-range,chevron-right,bell}.svg', { query: '?raw', import: 'default', eager: true })
+const R = import.meta.glob('/node_modules/lucide-static/icons/{search,bus,calendar-days,landmark,utensils,coffee,bed-double,circle-parking,heart-pulse,trees,dumbbell,shopping-bag,info,map-pin,plus,locate-fixed,layers,sun,moon,x,chevron-left,box,train-front,music,drama,palette,book-open,baby,store,flag,clapperboard,trophy,trash-2,share-2,external-link,route,phone,upload,crosshair,bookmark,bookmark-check,calendar-plus,calendar-range,chevron-right,bell,pill}.svg', { query: '?raw', import: 'default', eager: true })
 export const icon = n => { const s = R[`/node_modules/lucide-static/icons/${n}.svg`]; return s.slice(s.indexOf('<svg')).replace(/\s(width|height)="24"/g, '').replace('<svg', '<svg aria-hidden="true"') }
 // category -> [icon, colour]
 export const CATS = {
@@ -14,6 +14,7 @@ const pin = (n, col) => `<svg xmlns="http://www.w3.org/2000/svg" width="88" heig
 export const USER_COLORS = ['#0f7a80', '#e0452f', '#1f63d1', '#3c8b4b', '#8a4fbf', '#c78a12']
 const jobs = [
   ...Object.entries(CATS).map(([k, [n, c]]) => ['c-' + k, disc(n, c), 32, 32]), ...Object.entries(EV).map(([k, n]) => ['e-' + k, pin(n, CATS.events[1]), 44, 54]),
+  ['f-1', pin('pill', '#1f8a4c'), 44, 54], ['f-0', pin('pill', '#5f8f74'), 44, 54],
   ...USER_COLORS.map((c, i) => ['u-' + i, pin('map-pin', c), 44, 54]),
   ['stop', `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="6" fill="#fff"/><rect x="3.6" y="3.6" width="16.8" height="16.8" rx="4.6" fill="#1f63d1"/><g transform="translate(6 6) scale(.5)" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${inner('bus')}</g></svg>`, 24, 24],
 ]
