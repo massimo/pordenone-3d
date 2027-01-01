@@ -141,12 +141,18 @@ function drawBuses() {
 const lineBtn = (r, tag = 'span') => `<${tag} class="ln" style="--c:${r.color};--k:${r.ink}" ${tag === 'button' ? `data-line="${esc(r.no)}" aria-pressed="${S.line === r.no}"` : ''}>${esc(r.no)}</${tag}>`
 const inTxt = m => m < 1 ? t('now') : m < 60 ? `${Math.round(m)} min` : ''
 const delayTxt = s => s == null ? '' : Math.abs(s) < 60 ? t('onTime') : `${Math.round(Math.abs(s) / 60)} min ${t(s > 0 ? 'late' : 'early')}`
+const dayTxt = n => n === 0 ? t('todayAt') : n === 1 ? t('tomorrow') : fmtDay(addDays(rome().date, n), { weekday: 'long', day: 'numeric', month: 'long' })
+/** Shown when nothing is running: says whether there is service today, and when the next bus leaves. */
+function serviceNote(no) {
+  const now = rome(), d = tr.nextDeparture(now, no), off = !tr.runsOn(now.date)
+  return `<div class="note"><b>${t(off ? 'noToday' : no ? 'noDep1' : 'noService')}</b></div>` + (d ? `<h2>${t('nextDep')}</h2><button class="row" data-stop="${d.stop.i}">${lineBtn(d.trip.route)}<span><b>${esc(d.trip.head === d.stop.name ? d.trip.route.name : d.trip.head)}</b><small>${t('from')} ${esc(d.stop.name)}</small></span><span class="when">${hhmm(d.at)}<small class="soft">${esc(dayTxt(d.ahead))}</small></span></button>` : '')
+}
 function busTab() {
   if (!tr) return '<p>…</p>'
   const c = map.getCenter(), n = B.list.filter(b => b.live).length, sc = B.list.length - n, over = rome().date > tr.to
   const near = tr.stops.filter(s => s.inside && s.routes.length).map(s => [dist(s.lon, s.lat, c.lng, c.lat), s]).sort((a, b) => a[0] - b[0]).slice(0, 5)
   const lines = [...new Map(tr.routes.map(r => [r.no, r])).values()].sort((a, b) => (/^P/.test(a.no) - /^P/.test(b.no)) || a.no.localeCompare(b.no, 'it', { numeric: true }))
-  return `<p>${n ? `<span class="tag live">${n} ${t('liveN')}</span> ` : ''}<span class="tag">${sc} ${t('schedN')}</span></p>${B.state !== 'wait' && !B.list.length && !over ? `<p class="note">${t('noService')}</p>` : B.state === 'off' ? `<p class="note">${t('liveOff')}</p>` : B.state === 'none' ? `<p class="note">${t('liveNone')}</p>` : ''}${over ? `<p class="note">${t('expired')}</p>` : ''}
+  return `<p>${n ? `<span class="tag live">${n} ${t('liveN')}</span> ` : ''}${sc ? `<span class="tag">${sc} ${t('schedN')}</span>` : ''}</p>${B.state !== 'wait' && !B.list.length && !over ? serviceNote() : B.state === 'off' ? `<p class="note">${t('liveOff')}</p>` : B.state === 'none' ? `<p class="note">${t('liveNone')}</p>` : ''}${over ? `<p class="note">${t('expired')}</p>` : ''}
   <h2>${t('nearStops')}</h2>${near.map(([d, s]) => stopRow(s, `${Math.round(d / 10) * 10} m`)).join('')}<h2>${t('lines')}</h2><div class="lines">${lines.map(r => lineBtn(r, 'button')).join('')}</div>`
 }
 const stopRow = (s, x = '') => `<button class="row" data-stop="${s.i}"><span class="dot" style="--c:${CATS.bus[1]}">${icon('bus')}</span><span><b>${esc(s.name)}</b><small>${[...new Set(s.routes.map(r => tr.routes[r].no))].slice(0, 9).map(esc).join(', ')}</small></span><span class="soft small">${x}</span></button>`
@@ -157,9 +163,9 @@ const dirBtn = (lon, lat) => `<a class="btn p" target="_blank" rel="noopener" hr
 const V = {
   stop(i) {
     const s = tr.stops[i], l = tr.departures(i)
-    return headX(esc(s.name), '') + `<h2>${t('next')}</h2>` + (l.map(d => {
+    return headX(esc(s.name), '') + (tr.runsOn(rome().date) || rome().date > tr.to ? '' : `<div class="note"><b>${t('noToday')}</b></div>`) + `<h2>${t('next')}</h2>` + (l.map(d => {
       const b = B.live?.find(b => b.trip === d.trip)
-      return `<button class="row" data-trip="${d.trip.i}">${lineBtn(d.trip.route)}<span><b>${esc(d.trip.head)}</b>${b ? `<small><span class="tag live">${t('live')}</span> ${delayTxt(b.delay)}</small>` : ''}</span><span class="when">${hhmm(d.at)}<small class="soft">${d.tomorrow ? t('tomorrow') : inTxt(d.in)}</small></span></button>`
+      return `<button class="row" data-trip="${d.trip.i}">${lineBtn(d.trip.route)}<span><b>${esc(d.trip.head)}</b>${b ? `<small><span class="tag live">${t('live')}</span> ${delayTxt(b.delay)}</small>` : ''}</span><span class="when">${hhmm(d.at)}<small class="soft">${d.ahead > 0 ? esc(dayTxt(d.ahead)) : inTxt(d.in)}</small></span></button>`
     }).join('') || `<p class="soft">${t('noDep')}</p>`) + `<div class="acts">${dirBtn(s.lon, s.lat)}</div>`
   },
   bus(id) {
@@ -172,7 +178,7 @@ const V = {
   },
   line(no) {
     const rs = tr.routes.filter(r => r.no === no), n = B.list.filter(b => b.route.no === no)
-    return `<div class="head">${lineBtn(rs[0])}<div><h1>${esc(rs[0].name)}</h1></div><button class="x" data-close aria-label="${t('back')}">${icon('x')}</button></div>` + (n.map(b => `<button class="row" data-bus="${esc(b.id)}"><span class="dot" style="--c:${rs[0].color}">${icon('bus')}</span><span><b>${esc(b.trip?.head || '')}</b><small>${esc(b.next?.name || '')}</small></span><span class="tag ${b.live ? 'live' : ''}">${t(b.live ? 'live' : 'sched')}</span></button>`).join('') || `<p class="soft">${t('noDep')}</p>`)
+    return `<div class="head">${lineBtn(rs[0])}<div><h1>${esc(rs[0].name)}</h1></div><button class="x" data-close aria-label="${t('back')}">${icon('x')}</button></div>` + (n.map(b => `<button class="row" data-bus="${esc(b.id)}"><span class="dot" style="--c:${rs[0].color}">${icon('bus')}</span><span><b>${esc(b.trip?.head || '')}</b><small>${esc(b.next?.name || '')}</small></span><span class="tag ${b.live ? 'live' : ''}">${t(b.live ? 'live' : 'sched')}</span></button>`).join('') || serviceNote(no))
   },
   ev(id) {
     const e = events.find(x => x.id === id), o = events.filter(x => x !== e && x.venue && x.venue === e.venue && x.end >= rome().date).slice(0, 8)

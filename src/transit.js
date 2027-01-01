@@ -54,11 +54,34 @@ export class Transit {
     }
     return out
   }
+  /** Next departures from a stop. Looks 18 hours ahead, or, when that is empty, at the next day that has any (up to 14 days). */
   departures(stop, n = 12, now = rome()) {
-    const day = dayDiff(now.date, this.from), out = []
-    for (const [o, d] of [[1440, -1], [0, 0], [-1440, 1]]) for (const [m, tr] of this.dep[stop])
-      if (m - o >= now.min - .5 && m - o < now.min + 1080 && tr.days.has(day + d)) out.push({ in: m - o - now.min, at: m, trip: tr, tomorrow: d === 1 && m < 1440 && m - o >= 1440 })
+    const day = dayDiff(now.date, this.from); let out = []
+    for (let d = -1; d <= 14; d++) {
+      if (d > 1 && out.length) break
+      for (const [m, tr] of this.dep[stop]) {
+        const wait = m + d * 1440 - now.min
+        if (wait >= -.5 && tr.days.has(day + d)) out.push({ in: wait, at: m, trip: tr, ahead: Math.floor((m + d * 1440) / 1440) })
+      }
+    }
+    const soon = out.filter(x => x.in < 1080); if (soon.length) out = soon
     return out.sort((a, b) => a.in - b.in).slice(0, n)
+  }
+  /** Is there any trip on this date? */
+  runsOn(date) { const d = dayDiff(date, this.from); return this.trips.some(tr => tr.days.has(d)) }
+  /** First departure in the area after now, optionally for one line. Null when the timetable has none in the next 14 days. */
+  nextDeparture(now = rome(), no = null) {
+    const day = dayDiff(now.date, this.from); let best = null
+    for (let d = -1; d <= 14 && !(best && d > 1 && best.in < (d - 1) * 1440); d++) for (const tr of this.trips) {
+      if (!tr.days.has(day + d) || no && tr.route.no !== no) continue
+      for (let k = 0; k < tr.st.length - 1; k++) {
+        const wait = tr.tm[k] + d * 1440 - now.min
+        if (wait < 0 || !this.stops[tr.st[k]].inside) continue
+        if (!best || wait < best.in) best = { in: wait, at: tr.tm[k], trip: tr, stop: this.stops[tr.st[k]], ahead: Math.floor((tr.tm[k] + d * 1440) / 1440) }
+        break
+      }
+    }
+    return best
   }
   /** One shape per direction: the most used one. */
   routeShapes(no) {

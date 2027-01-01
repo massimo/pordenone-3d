@@ -19,7 +19,13 @@ test('stops project onto their trip shape in order and close by', () => {
 })
 test('departures are sorted, in the future and roll over midnight', () => {
   const i = T.dep.findIndex(l => l.length > 60), d = T.departures(i, 12, noon); assert.ok(d.length); assert.ok(d.every((x, k) => x.in >= -1 && (!k || x.in >= d[k - 1].in)))
-  const late = T.departures(i, 5, { date: '2027-01-11', min: 1435 }); assert.ok(late.length && late.at(-1).tomorrow)
+  const late = T.departures(i, 5, { date: '2027-01-11', min: 1435 }); assert.ok(late.length && late.at(-1).ahead === 1)
+})
+test('a day without service points to the next departure', () => {
+  const now = { date: '2027-01-01', min: 640 }; assert.equal(T.scheduled(now).length, 0); assert.ok(!T.runsOn('2027-01-01') && T.runsOn('2027-01-02'))
+  const d = T.nextDeparture(now); assert.equal(d.ahead, 1); assert.ok(d.at >= 240 && d.at < 360, `${d.at}`); assert.ok(d.stop.inside)
+  const i = T.dep.findIndex(l => l.length > 60), l = T.departures(i, 12, now); assert.ok(l.length === 12 && l.every((x, k) => x.ahead >= 1 && (!k || x.in >= l[k - 1].in)))
+  assert.equal(T.nextDeparture(noon).ahead, 0); assert.equal(T.nextDeparture({ date: '2027-04-01', min: 10 }), null)
 })
 test('no service after the timetable ends', () => assert.equal(T.scheduled({ date: '2027-04-01', min: 750 }).length, 0))
 test('points: csv, semicolon csv with decimal commas, geojson, junk', () => {
