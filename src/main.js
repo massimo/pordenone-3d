@@ -58,7 +58,7 @@ ready.pois.then(() => json('/data/hours.json')).then(d => {
     const near = base.reduce((a, p) => { const m = dist(p.lon, p.lat, h[2], h[3]); return m < a[0] ? [m, p] : a }, [1e9])
     P.push({ i: P.length, n: h[0], k: kindOf(h[1]), lon: h[2], lat: h[3], town: near[1].town, addr: h[6], tel: h[7], web: h[8], oh: { text: h[4], ref: h[5], day: h[9], rules: parseHours(h[4]), at: d.updated } })
   }
-  drawPois(); if (S.view?.poi != null) render(true)
+  drawPois(); if (S.view?.poi != null) render(true); if (!$('#results').hidden) search()
 }).catch(() => {})
 const wkDay = (d, o = 'long') => fmtDay(d, { weekday: o })
 function hoursBox(o) {
@@ -500,7 +500,7 @@ map.on('error', e => console.warn('map', e.error?.message))
 // ---------------------------------------------------------------- start
 chrome(); render(); sheet('peek')
 map.once('style.load', overlays)
-ready.pois.then(drawPois); ready.events.then(() => { drawEvents(); render(true) }); ready.towns.catch(() => {})
+ready.pois.then(() => { drawPois(); if (!$('#results').hidden) search() }); ready.events.then(() => { drawEvents(); render(true) }); ready.towns.catch(() => {})
 ready.bus.then(() => { drawStops(); merge(); drawBuses(); poll(); setInterval(poll, 10000); setInterval(() => { if (document.hidden) return; if (busTick++ % 3 === 0) merge(); drawBuses() }, 1000) })
 document.addEventListener('visibilitychange', poll)
 const done = () => { $('#splash')?.classList.add('off'); setTimeout(() => $('#splash')?.remove(), 600) }
