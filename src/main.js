@@ -11,6 +11,7 @@ import { Transit } from './transit.js'
 import { VENUES } from '../lib/venues.js'
 import { parsePoints, validCoord } from './points.js'
 import { googleUrl } from '../lib/ics.js'
+import { parseHours, hoursOn, status, matchHours, kindOf } from '../lib/hours.js'
 import { Addresses } from './address.js'
 import { cityLayer, loadCity } from './city.js'
 
@@ -49,6 +50,28 @@ ready.pois.then(() => json('/data/wiki.json')).then(d => {
   for (const w of d.places) if (w.poi) by.get(w.poi)?.forEach(p => { p.wiki = w }); else P.push({ i: P.length, n: w.n, k: 'culture', lon: w.at[0], lat: w.at[1], town: w.c, wiki: w })
   drawPois(); if (S.view?.poi != null) render(true)
 }).catch(() => {})
+// Opening hours from OpenStreetMap: added to the places we have, and the shops and offices we lack join the map with theirs.
+ready.pois.then(() => json('/data/hours.json')).then(d => {
+  const { hours, extra } = matchHours(P, d.list), base = P.slice()
+  for (const [i, h] of hours) P[i].oh = { text: h[4], ref: h[5], day: h[9], rules: parseHours(h[4]), at: d.updated }
+  for (const h of extra) {
+    const near = base.reduce((a, p) => { const m = dist(p.lon, p.lat, h[2], h[3]); return m < a[0] ? [m, p] : a }, [1e9])
+    P.push({ i: P.length, n: h[0], k: kindOf(h[1]), lon: h[2], lat: h[3], town: near[1].town, addr: h[6], tel: h[7], web: h[8], oh: { text: h[4], ref: h[5], day: h[9], rules: parseHours(h[4]), at: d.updated } })
+  }
+  drawPois(); if (S.view?.poi != null) render(true)
+}).catch(() => {})
+const wkDay = (d, o = 'long') => fmtDay(d, { weekday: o })
+function hoursBox(o) {
+  if (!o) return ''
+  const n = rome(), type = { n: 'node', w: 'way', r: 'relation' }[o.ref[0]], checked = /^\d{4}-\d\d-\d\d$/.test(o.day) ? `, ${t('hoursChk')} ${fmtDay(o.day, { day: 'numeric', month: 'long', year: 'numeric' })}` : ''
+  const src = `<p class="soft small"><a href="https://www.openstreetmap.org/${type}/${o.ref.slice(1).replace(/\D/g, '')}" target="_blank" rel="noopener">${t('hoursSrc')}</a>${esc(checked)}. ${t('hoursWarn')}</p>`
+  if (!o.rules) { const D = { Mo: 4, Tu: 5, We: 6, Th: 7, Fr: 8, Sa: 9, Su: 10 }; return `<section class="hours"><h2>${t('hoursT')}</h2><p>${esc(o.text.replace(/\b(Mo|Tu|We|Th|Fr|Sa|Su)\b/g, d => wkDay(`2027-01-${String(D[d]).padStart(2, '0')}`, 'short')).replace(/\bPH\b/g, lang === 'it' ? 'festivi' : 'holidays').replace(/\b(off|closed)\b/g, t('closedDay').toLowerCase()).replace(/;\s*/g, '; '))}</p>${src}</section>` }
+  const s = status(o.rules, n.date, n.min), day = k => k === 0 ? '' : k === 1 ? t('tomorrow') + ' ' : wkDay(addDays(n.date, k)) + ' '
+  const now = !s ? `<p class="note">${t('holiday')}</p>` : `<p><span class="tag ${s.open ? 'live' : 'shut'}">${t(s.all ? 'always' : s.open ? 'openNow' : 'closedNow')}</span> ${s.open ? s.until != null ? `<span class="soft">${t('closesAt')} ${hhmm(s.until)}${s.ahead ? ` (${day(s.ahead).trim()})` : ''}</span>` : '' : s.next ? `<span class="soft">${t('opensAt')} ${day(s.next[0])}${t('atH')} ${hhmm(s.next[1])}</span>` : ''}</p>`
+  const span = ([a, b, more]) => a === 0 && b === 1440 ? t('allDay') : b === null || more ? `${hhmm(a)}${b === null ? '' : `–${hhmm(b)}`} ${t('onwards')}` : `${hhmm(a)}–${b === 1440 ? '24:00' : hhmm(b)}`
+  const rows = s?.all ? '' : `<table>${Array.from({ length: 7 }, (_, k) => { const d = addDays(n.date, k), h = hoursOn(o.rules, d); return `<tr${k ? '' : ' class="now"'}><th scope="row">${esc(k ? wkDay(d) : t('today'))}</th><td>${h.times.map(span).map(esc).join('<br>') || t('closedDay')}${h.unsure ? `<small>${t('holS')}</small>` : ''}</td></tr>` }).join('')}</table>`
+  return `<section class="hours"><h2>${t('hoursT')}</h2>${now}${rows}${src}</section>`
+}
 function wikiBox(w, name) {
   if (!w) return ''
   const en = lang === 'en' && w.en, [title, text] = en || [w.t, w.x], m = w.img, url = `https://${en ? 'en' : 'it'}.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}`
@@ -249,6 +272,8 @@ function busTab() {
 const stopRow = (s, x = '') => `<button class="row" data-stop="${s.i}"><span class="dot" style="--c:${CATS.bus[1]}">${icon('bus')}</span><span><b>${esc(s.name)}</b><small>${[...new Set(s.routes.map(r => tr.routes[r].no))].slice(0, 9).map(esc).join(', ')}</small></span><span class="soft small">${x}</span></button>`
 const headX = (title, sub) => `<div class="head"><div><h1>${title}</h1>${sub ? `<p class="soft">${sub}</p>` : ''}</div><button class="x" data-close aria-label="${t('back')}">${icon('x')}</button></div>`
 const dirBtn = (lon, lat) => `<a class="btn p" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}">${icon('route')}${t('route')}</a>`
+// A name search opens the place's own page in Google Maps, with its current hours, reviews and photos.
+const gmBtn = (...q) => `<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q.filter(Boolean).join(', '))}">${icon('map-pin')}${t('gmaps')}</a>`
 
 // ---------------------------------------------------------------- pharmacies on duty
 // A duty runs from 8:30 to 8:30, so before 8:30 the pharmacy on duty is still yesterday's.
@@ -280,7 +305,7 @@ function farmTab() {
 function farmCard(i) {
   const f = farm.list[i], d0 = dutyDay(), ds = farm.duty.filter(r => r[0] === i && r[2] > d0), now = ds.find(r => r[1] <= d0)
   const q = f.at ? `${f.at[1]},${f.at[0]}` : encodeURIComponent(`${f.n}, ${f.a}, ${f.c}`)
-  return headX(esc(f.n), esc(`${f.a}, ${f.c}`)) + (now ? `<p><span class="tag live">${t('onDuty')} ${t('until8')} ${esc(dayFull(now[2]))}</span> <span class="tag">${t(now[3] ? 'nightD' : 'dayD')}</span></p>` : '') + `<div class="acts"><a class="btn p" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${q}">${icon('route')}${t('route')}</a>${f.t.map(n => `<a class="btn" href="tel:${esc(n.replace(/[^\d+]/g, ''))}">${icon('phone')}${esc(n)}</a>`).join('')}</div>
+  return headX(esc(f.n), esc(`${f.a}, ${f.c}`)) + (now ? `<p><span class="tag live">${t('onDuty')} ${t('until8')} ${esc(dayFull(now[2]))}</span> <span class="tag">${t(now[3] ? 'nightD' : 'dayD')}</span></p>` : '') + `<div class="acts"><a class="btn p" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${q}">${icon('route')}${t('route')}</a>${f.t.map(n => `<a class="btn" href="tel:${esc(n.replace(/[^\d+]/g, ''))}">${icon('phone')}${esc(n)}</a>`).join('')}${gmBtn(f.n, f.a, f.c)}</div>
   <h2>${t('dutyDays')}</h2>${ds.slice(0, 8).map(r => `<p>${esc(r[2] === addDays(r[1], 1) ? dayFull(r[1]) : `${dayFull(r[1])} – ${dayFull(r[2])}`)} <span class="soft">· ${t(r[3] ? 'nightD' : 'dayD')}</span></p>`).join('') || `<p class="soft">${t('noDuty')} ${esc(dayFull(farm.to))}.</p>`}<p class="soft small">${t('farmInfo')}</p>`
 }
 const openFarm = i => open({ farm: i }, farm.list[i].at)
@@ -309,10 +334,10 @@ const V = {
   },
   ev: evCard,
   farm: farmCard,
-  venue(v) { const l = listEvents().filter(e => e.v?.[0] === v); return headX(esc(v), '') + `<div class="acts">${dirBtn(l[0]?.v[1], l[0]?.v[2])}</div>` + l.map(e => evRow(e)).join('') },
+  venue(v) { const l = listEvents().filter(e => e.v?.[0] === v); return headX(esc(v), '') + `<div class="acts">${dirBtn(l[0]?.v[1], l[0]?.v[2])}${gmBtn(v, 'Pordenone')}</div>` + l.map(e => evRow(e)).join('') },
   poi(i) {
     const p = P[i]
-    return headX(esc(p.n), esc([p.addr, p.town].filter(Boolean).join(', '))) + `<p><span class="tag" >${icon(CATS[p.k][0])}${t(p.k)}</span></p><div class="acts">${dirBtn(p.lon, p.lat)}${p.tel ? `<a class="btn" href="tel:${esc(p.tel)}">${icon('phone')}${t('call')}</a>` : ''}${safeUrl(p.web) ? `<a class="btn" target="_blank" rel="noopener" href="${esc(p.web)}">${icon('external-link')}${t('site')}</a>` : ''}</div>` + wikiBox(p.wiki, p.n)
+    return headX(esc(p.n), esc([p.addr, p.town].filter(Boolean).join(', '))) + `<p><span class="tag" >${icon(CATS[p.k][0])}${t(p.k)}</span></p><div class="acts">${dirBtn(p.lon, p.lat)}${p.tel ? `<a class="btn" href="tel:${esc(p.tel)}">${icon('phone')}${t('call')}</a>` : ''}${safeUrl(p.web) ? `<a class="btn" target="_blank" rel="noopener" href="${esc(p.web)}">${icon('external-link')}${t('site')}</a>` : ''}${p.k === 'parking' && p.n === 'Parcheggio' ? gmBtn(`${p.lat},${p.lon}`) : gmBtn(p.n, p.addr, p.town)}</div>` + hoursBox(p.oh) + wikiBox(p.wiki, p.n)
   },
   addr(a) {
     const near = tr ? tr.stops.filter(s => s.inside && s.routes.length).map(s => [dist(s.lon, s.lat, a.lon, a.lat), s]).sort((x, y) => x[0] - y[0]).filter(x => x[0] < 1500).slice(0, 3) : []

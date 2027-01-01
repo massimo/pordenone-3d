@@ -36,8 +36,8 @@ WORKC = [(214,218,220),(200,206,210),(226,226,222),(190,198,204)]
 TILES = [(192,130,104),(180,116,92),(200,144,118),(168,110,88),(206,154,128),(184,126,106)]
 FLATC = [(188,186,180),(172,172,170),(200,196,188),(160,162,164)]
 area0 = box(*[c for p in (loc(*BOX[:2]), loc(*BOX[2:])) for c in p]); prepare(area0)
-OVERRIDE = {"Campanile di San Marco": None, "Duomo Concattedrale di San Marco": None}
-HEIGHT = {"Chiesa di San Giorgio": 15}
+OVERRIDE = {"Campanile di San Marco": None, "Duomo Concattedrale di San Marco": None, 'Teatro Comunale "Giuseppe Verdi"': None}
+HEIGHT = {"Chiesa di San Giorgio": 15, "Ex Convento di San Francesco": 11}
 TYPE_H = {"hut":3,"shed":3,"garage":3,"garages":3,"roof":4,"industrial":8,"warehouse":8,"house":7,"detached":7,"apartments":13,"church":13,"chapel":7,"school":9}
 bld, ringlen, wall, rverts, ridx, ids, prints = [], [], [], [], [], [], []
 count = collections.Counter(); U = 20  # 5 cm steps
@@ -50,6 +50,7 @@ for r in rd("building"):
     if n in OVERRIDE: continue
     if n == "" and abs(q0.x+154) < 1.5 and abs(q0.y-445.7) < 1.5: continue  # San Giorgio's round tower, modelled by hand
     if n == "Municipio di Pordenone": g = g.difference(box(-14, -222.2, 8, -200)).buffer(0)
+    if n == "Ex Convento di San Francesco": g = g.difference(Polygon(landmarks.FRANCESCO).buffer(.05)).difference(box(103, -75.5, 110, -66.5)).buffer(-.2).buffer(.2, join_style="mitre")  # its church is modelled by hand
     h = HEIGHT.get(n) or p.get("height") or (p["num_floors"]*3.1 if p.get("num_floors") else None) or TYPE_H.get(p.get("class")) or (3 if g.area < 40 else 6.5 if g.area < 400 else 8)
     for part in (g.geoms if g.geom_type == "MultiPolygon" else [g]):
         if part.area < 10: continue
@@ -57,7 +58,7 @@ for r in rd("building"):
         work = p.get("subtype") in ("industrial", "commercial", "agricultural") or p.get("class") in ("roof", "parking", "retail", "warehouse"); hut = part.area < 45 or p.get("class") in ("hut", "shed", "garage", "garages")
         civic = p.get("subtype") in ("civic", "education", "religious", "entertainment", "medical")
         pitched = (old and h < 19) or (not work and h < 13) or (not work and h < 18 and rnd(s, 1) < .55)
-        if "Teatro Comunale" in n or part.area > 2600: pitched = False
+        if part.area > 2600: pitched = False
         rings = [roofs.clean(list(c.coords)) for c in (part.exterior, *part.interiors)]; rings = [c for c in rings if len(c) > 2 and abs(roofs.area(c)) > 3]
         if not rings: continue
         tris, kind, gab, eave = [], 0, 0, h
@@ -84,18 +85,19 @@ for r in rd("building"):
                 key = (round(v[0]*U), round(v[1]*U), round(v[2]*50), k >= len(tris)-2 and gab); ix.append(vs.setdefault(key, len(vs)))
         wc = WORKC if work else OLD if old else NEW; col = wc[int(rnd(s, 3)*len(wc))]; rc = (TILES if kind else FLATC)[int(rnd(s, 4)*6) % len(TILES if kind else FLATC)]
         if civic and not work: col = (236, 196, 160)
-        if "Teatro Comunale" in n: col = (238, 236, 230)
+        if n == "Ex Convento di San Francesco": col = (200, 134, 106)  # exposed brick
         sh = .94+.1*rnd(s, 5); col = [min(255, round(c*sh)) for c in col]
         bld.append([len(rings), len(vs), len(ix)//3, round(ground*50), round(eave*50), col[0] << 8 | col[1], col[2] << 8 | rc[0], rc[1] << 8 | rc[2], (1 if gab else 0) | (2 if kind else 0) | (4 if hut else 0) | (8 if work else 0), int(rnd(s, 6)*65535)])
         for c in rings: ringlen.append(len(c)); wall += [round(v*U) for q in c for v in q]
         rverts += [v for key in vs for v in key[:3]]; ridx += ix; prints.append((part, h))
 # --- landmarks ------------------------------------------------------------------------------------------------
 lm, lmshape = [], []
-for f, (x, y), poly, hh in ((landmarks.campanile, (30.5, -205.2), Polygon([(24.9, -203.7), (28.9, -210.7), (36.1, -206.8), (32.1, -199.7)]), 76), (landmarks.duomo, (62, -230), None, 19), (landmarks.loggia, (-4, -215), Polygon([(3.8, -209.9), (-11.4, -209.5), (-12.2, -222.5), (7, -221.5)]), 13.5), (landmarks.san_giorgio, (-154, 445.7), Point(-154, 445.7).buffer(4), 50)):
+for f, (x, y), poly, hh in ((landmarks.campanile, (30.5, -205.2), Polygon([(24.9, -203.7), (28.9, -210.7), (36.1, -206.8), (32.1, -199.7)]), 76), (landmarks.duomo, (62, -230), None, 19), (landmarks.loggia, (-4, -215), Polygon([(3.8, -209.9), (-11.4, -209.5), (-12.2, -222.5), (7, -221.5)]), 13.5), (landmarks.san_giorgio, (-154, 445.7), Point(-154, 445.7).buffer(4), 50),
+    (landmarks.teatro_verdi, (66, 119), Polygon(landmarks.VERDI), 12), (landmarks.san_francesco, (92, -73), Polygon(landmarks.FRANCESCO), 12)):
     m = landmarks.Mesh(); f(m); gz = dem(*geo(x, y))-.3
     lm += [[round(v[0]*40), round(v[1]*40), round((v[2]+gz)*40), v[3] << 8 | v[4], v[5] << 8 | v[6]] for v in m.v]; count["landmark triangles"] += len(m.v)//3
     if poly: prints.append((poly, hh))
-prints += [(Polygon([(39, -218), (39, -235), (88, -242), (88, -226)]), 18), (Polygon([(-6.9, -207), (-6.9, -210), (-1.7, -210), (-1.7, -207)]), 23)]
+prints += [(Polygon([(39, -218), (39, -235), (88, -242), (88, -226)]), 18), (Polygon([(-6.9, -207), (-6.9, -210), (-1.7, -210), (-1.7, -207)]), 23), (Polygon([(77, 103.7), (90, 96.6), (100, 114.8), (87, 121.8)]), 28)]
 # --- trees ----------------------------------------------------------------------------------------------------
 solid = [p for p, _ in prints]; block = list(solid)
 for r in rd("segment"):

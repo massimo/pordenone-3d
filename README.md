@@ -39,13 +39,17 @@ Saved events live in the visitor's browser. `api/ics.js` serves a calendar file 
 
 `scripts/update-pharmacies.mjs` runs daily. It downloads the [duty rota and extra openings](https://www.farmaciecomunalifvg.it/) PDFs, reads them with `data-pipeline/read_pharmacies.py` (needs `pdfplumber`) and writes `public/data/pharmacies.json`. If the layout changes, it keeps the old file and the job fails. The rota covers one year, so a new PDF is needed every January.
 
+## Opening hours
+
+`scripts/update-hours.mjs` copies opening hours from OpenStreetMap every Tuesday (`.github/workflows/hours.yml`) into `public/data/hours.json`. `lib/hours.js` reads them, works out open or closed, and matches them to our places by name and distance. Shops and services that only OpenStreetMap has are added to the map. Google's hours must not be stored, so each place links to Google Maps instead.
+
 ## Wikipedia
 
 `data-pipeline/wiki-places.json` says which article belongs to which place, checked by hand. `scripts/update-wikipedia.mjs` runs weekly and writes summaries (CC BY-SA 4.0) and photos (each with its own licence and author) to `public/data/wiki.json`.
 
 ## Detailed centre
 
-`public/data/city.bin` holds central Pordenone as a 3D mesh: pitched roofs, wall colours, trees and four landmarks (Duomo, its bell tower, the town hall loggia, San Giorgio). `src/city.js` draws it with day, dusk or night light.
+`public/data/city.bin` holds central Pordenone as a 3D mesh: pitched roofs, wall colours, trees and six landmarks (Duomo, its bell tower, the town hall loggia, San Giorgio, Teatro Verdi, the former San Francesco convent). `src/city.js` draws it with day, dusk or night light.
 
 - Outlines and most heights are open map data. Roof shapes and colours are estimates, because the data hardly has any.
 - Landmarks (`data-pipeline/landmarks.py`) use real outlines and published descriptions. Only the Duomo bell tower's height (79.47 m) is a documented figure; most other measures, such as San Giorgio's 52 m, are estimates.

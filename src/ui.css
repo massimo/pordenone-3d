@@ -73,3 +73,10 @@ form.f{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}.f labe
 #chips{position:fixed;left:408px;right:0;width:auto;top:4px}#sheet{left:16px;right:auto;width:384px;top:74px;bottom:16px;height:auto;border-radius:24px;transform:none;box-shadow:var(--shadow);padding-top:14px}#grab{display:none}#body{padding-bottom:24px}#fabs{bottom:52px;right:16px}#results{position:relative;z-index:30}#top{z-index:25}#chips{z-index:9}
 .maplibregl-ctrl-bottom-left,.maplibregl-ctrl-bottom-right{bottom:0!important}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.hours table { width: 100%; border-collapse: collapse; margin: 8px 0 }
+.hours th, .hours td { padding: 7px 0; text-align: left; vertical-align: top; font-weight: 400; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums }
+.hours th::first-letter { text-transform: uppercase }
+.hours td { text-align: right }
+.hours td small { display: block; opacity: .75 }
+.hours .now th, .hours .now td { font-weight: 700 }
+.hours .tag.shut { background: #b3261e1f; color: var(--ink) }

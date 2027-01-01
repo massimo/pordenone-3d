@@ -139,3 +139,60 @@ def san_giorgio(m):
         A, B, C, D = F; M = ((A[0]+B[0])/2, (A[1]+B[1])/2); N = ((C[0]+D[0])/2, (C[1]+D[1])/2); m.tri((*A, z), (*B, z), (*M, z+3), col); m.tri((*C, z), (*D, z), (*N, z+3), col); m.quad((*B, z), (*C, z), (*N, z+3), (*M, z+3), TILE, ROOF); m.quad((*D, z), (*A, z), (*M, z+3), (*N, z+3), TILE, ROOF)
     for u in (.5, L*.3, L*.7, L-.5): m.prism([q(u-.45, .35), q(u-.45, .7), q(u+.45, .7), q(u+.45, .35)][::-1], 0, 12.4, WHITE)
     m.arch(q(0, .35), q(L, .35), L/2, 2, 0, 3.6, "flat", frame=WHITE); m.arch(q(0, .35), q(L, .35), L/2, 2, 7, 8.6, "round", frame=WHITE)
+
+# Outline of the theatre from OpenStreetMap, clockwise from the south-east corner of the stage block
+VERDI = [(95.2,84),(110.1,113),(97.7,118.9),(98.1,120.2),(95.8,122.6),(74.5,132.4),(74.7,135.2),(72.4,138),(69.5,138.4),(68.7,137.7),(64.7,139.6),(54.2,146.8),(48.2,149.1),(42.7,149.5),(41.6,150.6),(38,151),(35,150.8),(32.4,149.6),(27.5,145.7),(25.4,142.8),(23.8,138.8),(22,131.9),(20.2,130.6),(21.1,124.7),(22.4,123.3),(26.9,122.9),(28.9,121.9),(34.9,116.5),(38.9,114.4),(43.4,113.1),(48.7,112.9),(52.7,111.3),(54,110.5),(53.5,107.2),(54.3,105.4),(55.3,104.5),(56.9,104.1),(59.3,104.6),(61.5,107),(62.2,104.8),(82.2,94.7),(83.2,95.1),(85,94.2),(84.1,91.5)]
+def teatro_verdi(m):
+    """Teatro Verdi (2005): concave and convex walls of Carrara marble, glass and zinc-titanium, by the makers' description.
+    The outline is real. How the height (29 m) splits between foyer, hall and stage tower is an estimate."""
+    MARBLE, ZINC, ZINC2, GLAZE = (238, 235, 227), (158, 166, 172), (138, 146, 153), (64, 78, 86)
+    ring = Polygon(VERDI); P = list(ring.exterior.coords)[:-1]
+    if ring.exterior.is_ccw: P = P[::-1]
+    P = P[::-1]; n = len(P)  # counter-clockwise, so the outside is on the right of each edge
+    top = lambda p: 11.2+2.6*(math.sin((p[0]-20)/9)+1)/2 if p[0] < 64 else 12.6  # the parapet rises and falls along the curved front
+    for i in range(n):
+        a, b = P[i], P[(i+1) % n]; L = math.dist(a, b); curved = max(a[0], b[0]) < 64
+        m.quad((*a, 0), (*b, 0), (*b, top(b)), (*a, top(a)), MARBLE)
+        if L < .6: continue
+        d = ((b[0]-a[0])/L, (b[1]-a[1])/L); nx, ny = d[1]*.1, -d[0]*.1
+        def pane(u0, u1, z0, z1, col=GLAZE, mat=GLASS): q = lambda u: (a[0]+d[0]*u+nx, a[1]+d[1]*u+ny); m.quad((*q(u0), z0), (*q(u1), z0), (*q(u1), z1), (*q(u0), z1), col, mat)
+        if curved and L > 1.2:  # foyer: tall glazing with slim marble uprights
+            k = max(1, round(L/2.1)); w = L/k
+            for j in range(k): pane(j*w+.14, (j+1)*w-.14, .3, 4.5); pane(j*w+.14, (j+1)*w-.14, 5.6, 9)
+        elif L > 9:
+            k = int(L/4.2); w = L/k
+            for j in range(k): pane(j*w+1.2, (j+1)*w-1.2, 1, 3.4); pane(j*w+1.6, (j+1)*w-1.6, 6, 9.6)
+    m.cap(P, 11, (196, 198, 196), FLAT)
+    ax = (.889, -.458); R = lambda u, v, c: (c[0]+ax[0]*u-ax[1]*v, c[1]+ax[1]*u+ax[0]*v)
+    hall = [R(17*math.cos(t*math.pi/16), 13*math.sin(t*math.pi/16), (64, 121.8)) for t in range(32)]; m.prism(hall, 11, 18.4, ZINC, ZINC2, tm=FLAT); m.prism(scale(hall, 1.02), 17.9, 18.5, ZINC2)
+    c = (88.5, 109.2); tower = [R(u, v, c) for u, v in ((-7.5, -11.5), (7.5, -11.5), (7.5, 11.5), (-7.5, 11.5))]  # stage tower, standing seams
+    m.prism(tower, 11, 28.6, ZINC, ZINC2, tm=FLAT); m.prism(scale(tower, 1.015), 28.2, 29, ZINC2)
+    for i in range(4):
+        a, b = side(tower, i); L = math.dist(a, b); d = ((b[0]-a[0])/L, (b[1]-a[1])/L)
+        for u in range(1, int(L/1.9)+1): q = lambda s, o: (a[0]+d[0]*s+d[1]*o, a[1]+d[1]*s-d[0]*o); s = u*1.9-.95; m.quad((*q(s-.09, .09), 12), (*q(s+.09, .09), 12), (*q(s+.09, .09), 28), (*q(s-.09, .09), 28), ZINC2)
+
+def _fr(u, v): return (.8955*u-.445*v, .445*u+.8955*v)  # church axes: u along the nave to the apse, v to the left of it
+FRANCESCO = [(79.1, -70.3), (90, -85.4), (105.7, -77.5), (99.9, -65.8)]  # west corner, south corner, and the apse end
+def san_francesco(m):
+    """Former church of San Francesco (1424-1448): one brick nave with a gabled tile roof and three apses, and a two-level arched cloister.
+    Plan from OpenStreetMap, features from the national heritage record; heights and openings are estimates. The cut-down bell tower is left out, as no source places it."""
+    w, s, e, n = FRANCESCO; H = 10.4; m.prism([w, s, e, n], 0, H, BRICK)
+    m.gable(w, s, e, n, H, 3.7, TILE, BRICK)
+    # the main apse, with a small one on either side
+    c = (104.2, -71.1); ap = [(103.0, -67.7), (105.5, -66.8), (107.8, -67.8), (109, -69.7), (109.2, -71.4), (108.5, -72.6), (104.2, -74.7)][::-1]
+    m.prism(ap, 0, 9.2, BRICK); m.cone(scale(ap, 1.07), 9.2, c, 11.6, TILE, ROOF)
+    for i in range(1, len(ap)-2): m.arch(*side(ap, i), math.dist(*side(ap, i))/2, .7, 3.4, 6.4, "pointed", frame=STONE)
+    # alley front: doorway under a painted lunette, round window, pilaster strips, hanging arches
+    L = math.dist(w, s); m.arch(w, s, L/2, 2.1, 0, 3.4, "round", frame=STONE); m.disc(w, s, L/2, 8.2, 1.35, STONE, .08); m.disc(w, s, L/2, 8.2, 1.05, DARK, .12, GLASS)
+    for u in (L*.23, L*.77): m.arch(w, s, u, 1, 4.2, 7.6, "pointed", frame=STONE)
+    L = math.dist(s, e); k = 4
+    for i in range(k): m.arch(s, e, L*(i+.5)/k, 1.05, 4.4, 7.8, "pointed", frame=STONE)
+    for i in range(int(L/1.3)): m.arch(s, e, .8+i*1.3, .8, 9.3, 9.6, "round", BRICK2, .05, SOLID)
+    # cloister: two levels of arches on the four sides of the courtyard, seen from inside it
+    yard = [(96.7, -63.5), (86, -69.1), (81, -59.7), (93, -54)]
+    if not Polygon(yard).exterior.is_ccw: yard = yard[::-1]
+    yard = yard[::-1]  # the courtyard has to be on the right
+    for i in range(4):
+        a, b = side(yard, i); L = math.dist(a, b); k = round(L/2.6)
+        m.prism([a, b, *[(p[0]*.995+88.9*.005, p[1]*.995-61.5*.005) for p in (b, a)]], 4.5, 4.8, STONE)
+        for j in range(k): u = L*(j+.5)/k; m.arch(a, b, u, L/k*.74, 0, 2.7, "round", off=.16, frame=STONE); m.arch(a, b, u, L/k*.66, 5.4, 7.3, "round", off=.16, frame=STONE)
